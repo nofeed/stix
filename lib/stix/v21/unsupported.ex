@@ -2,7 +2,7 @@ defmodule Stix.V21.Unsupported do
   @moduledoc """
   An object whose type this version does not model, including custom types.
 
-  Only `type` and `id` are checked. Every other property is kept unchanged in
+  Only `type`, `id` and `granular_markings` are checked. Every other property is kept unchanged in
   `custom`, so bundles that contain such objects are read and written without loss.
 
   Later versions will model more types. Those objects then get their own struct
@@ -18,7 +18,7 @@ defmodule Stix.V21.Unsupported do
 
   alias Stix.{Error, Identifier}
   alias Stix.V21
-  alias Stix.V21.Schema
+  alias Stix.V21.{GranularMarking, Property, Schema}
 
   @impl true
   def decode(%_{} = struct) do
@@ -42,10 +42,22 @@ defmodule Stix.V21.Unsupported do
 
     with :ok <- Schema.check_string_keys(map),
          {:ok, object} <- Schema.decode(__MODULE__, known),
-         do: {:ok, %{object | custom: custom}}
+         object = %{object | custom: custom},
+         :ok <- check_granular_markings(object),
+         do: {:ok, object}
   end
 
   def from_map(value), do: Schema.decode(__MODULE__, value)
+
+  defp check_granular_markings(%{custom: %{"granular_markings" => markings}} = object) do
+    type = {:list, {:struct, GranularMarking}}
+
+    with {:ok, [markings]} <-
+           Property.collect([{"granular_markings", markings}], &Property.cast(type, &1)),
+         do: GranularMarking.check_selectors(object, markings)
+  end
+
+  defp check_granular_markings(_object), do: :ok
 
   @impl true
   def validate(%__MODULE__{type: type, id: id}) do

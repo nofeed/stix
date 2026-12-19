@@ -88,6 +88,13 @@ defmodule Stix.Timestamp do
   end
 
   @doc false
+  @spec now() :: t()
+  def now do
+    {:ok, now} = from_datetime(DateTime.utc_now(:millisecond))
+    now
+  end
+
+  @doc false
   # The current time, or one millisecond past `previous` if the clock has not
   # moved beyond it, so that a new version is always later than the last one.
   @spec now_after(t()) :: {:ok, t()} | {:error, Error.t()}

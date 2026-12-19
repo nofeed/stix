@@ -107,6 +107,11 @@ defmodule Stix.V21.Schema do
   # still unsupported.
   @spec reserved(module()) :: [String.t()]
   def reserved(Stix.V21.Unsupported), do: @reserved
+
+  # The common properties that do not apply to it (section 7.2.1.1).
+  def reserved(Stix.V21.MarkingDefinition),
+    do: ~w(modified revoked labels confidence lang defanged) ++ @reserved
+
   def reserved(_module), do: ["defanged" | @reserved]
 
   @spec decode(module(), term()) :: {:ok, struct()} | {:error, Error.t()}
@@ -138,6 +143,17 @@ defmodule Stix.V21.Schema do
       custom,
       for({name, value} <- fields, value != nil, into: %{}, do: {Atom.to_string(name), value})
     )
+  end
+
+  @spec encode(struct()) :: {:ok, String.t()} | {:error, Error.t()}
+  def encode(object) do
+    {:ok, JSON.encode!(object)}
+  rescue
+    # The standard library only has a raising encoder. These are its two errors,
+    # invalid UTF-8 and a value with no JSON representation, and that of a
+    # `custom` that is not a map.
+    exception in [ErlangError, Protocol.UndefinedError, BadMapError] ->
+      Error.new({:not_encodable, exception})
   end
 
   # Like `to_map/1`, for structs that are about to be validated: what is in

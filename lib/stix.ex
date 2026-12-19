@@ -65,15 +65,7 @@ defmodule Stix do
   Objects also implement `JSON.Encoder`, so they can be nested in other data.
   """
   @spec encode(object()) :: {:ok, String.t()} | {:error, Error.t()}
-  def encode(object) do
-    {:ok, JSON.encode!(object)}
-  rescue
-    # The standard library only has a raising encoder. These are its two errors,
-    # invalid UTF-8 and a value with no JSON representation, and that of a
-    # `custom` that is not a map.
-    exception in [ErlangError, Protocol.UndefinedError, BadMapError] ->
-      Error.new({:not_encodable, exception})
-  end
+  defdelegate encode(object), to: V21.Schema
 
   @doc "Like `encode/1`, but raises `Stix.Error`."
   @spec encode!(object()) :: String.t()
@@ -87,8 +79,8 @@ defmodule Stix do
   `created_by_ref` cannot change. Revoked objects cannot have new versions.
 
   This function, `revoke/1` and `compare_versions/2` raise
-  `Protocol.UndefinedError` for bundles, which have no versions, and for
-  `Stix.V21.Unsupported` objects.
+  `Protocol.UndefinedError` for bundles and marking definitions, which have no
+  versions, and for `Stix.V21.Unsupported` objects.
 
       iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME")
       iex> {:ok, renamed} = Stix.new_version(identity, name: "ACME, Inc.")

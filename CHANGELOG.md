@@ -9,10 +9,17 @@ All notable changes to this project are documented here. The format is based on
 ### Breaking
 
 These types no longer decode to `Stix.V21.Unsupported`, but to their own struct, and are fully
-validated: `campaign`, `intrusion-set`, `report`, `tool` and `vulnerability`.
+validated: `campaign`, `intrusion-set`, `marking-definition`, `report`, `tool` and
+`vulnerability`.
+
+Granular markings with a selector that matches no content of the object are an error. On types
+that decode to `Stix.V21.Unsupported`, granular markings were not checked at all; now they are
+fully validated.
 
 ### Added
 
+- Marking definitions, with statements and the published TLP 1.0 and 2.0 markings
+  (`Stix.V21.MarkingDefinition.tlp/2`).
 - Campaign, intrusion set, report, tool and vulnerability objects, and the vocabularies
   `report-type-ov` and `tool-type-ov`.
 

@@ -12,7 +12,10 @@ defmodule Stix.ErrorTest do
           {:reserved, "is reserved by STIX and cannot be used"},
           {:immutable, "cannot change between versions"},
           {:different_objects, "objects do not share the same id"},
-          {:not_a_stix_object, "is not a STIX Object"}
+          {:not_a_stix_object, "is not a STIX Object"},
+          {:circular, "refers to the marking definition that it is in"},
+          {:selects_nothing, "does not select any content of the object"},
+          {:not_in_published_tlp, "is not in the published TLP marking"}
         ] do
       assert Exception.message(%Error{reason: reason}) == message
 
@@ -35,6 +38,8 @@ defmodule Stix.ErrorTest do
 
     for {expected, phrase} <- [
           {{:const, "2.1"}, ~s("2.1")},
+          {{:const, %Stix.Timestamp{seconds: "2017-01-20T00:00:00"}}, ~s("2017-01-20T00:00:00Z")},
+          {{:const, %{"tlp" => "red"}}, ~s({"tlp":"red"})},
           {{:integer, 0..100}, "an integer from 0 to 100"},
           {{:identifier, {:only, ["file", "artifact"]}},
            "an identifier of type file or artifact"},

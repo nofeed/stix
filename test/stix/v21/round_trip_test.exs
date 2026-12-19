@@ -11,6 +11,7 @@ defmodule Stix.V21.RoundTripTest do
         V21.Indicator,
         V21.IntrusionSet,
         V21.Malware,
+        V21.MarkingDefinition,
         V21.Relationship,
         V21.Report,
         V21.Sighting,

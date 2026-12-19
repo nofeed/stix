@@ -38,7 +38,8 @@ defmodule Stix.Error do
           | :timestamp
           | :unsupported_type
           | :url
-          | {:const, String.t()}
+          | {:const, term()}
+          | {:one_of, [String.t()]}
           | {:integer, Range.t()}
           | {:identifier, {:only | :except, [type_name :: String.t()]}}
 
@@ -52,6 +53,9 @@ defmodule Stix.Error do
           | :revoked
           | :different_objects
           | :not_a_stix_object
+          | :circular
+          | :selects_nothing
+          | :not_in_published_tlp
           | {:expected, expected()}
           | {:any_of, [String.t()]}
           | {:only_one_of, [String.t()]}
@@ -98,6 +102,9 @@ defmodule Stix.Error do
   defp describe(:revoked), do: "object is revoked and cannot have new versions"
   defp describe(:different_objects), do: "objects do not share the same id"
   defp describe(:not_a_stix_object), do: "is not a STIX Object"
+  defp describe(:circular), do: "refers to the marking definition that it is in"
+  defp describe(:selects_nothing), do: "does not select any content of the object"
+  defp describe(:not_in_published_tlp), do: "is not in the published TLP marking"
   defp describe({:expected, expected}), do: "expected #{expectation(expected)}"
   defp describe({:any_of, names}), do: "needs at least one of #{Enum.join(names, ", ")}"
   defp describe({:only_one_of, names}), do: "needs exactly one of #{Enum.join(names, ", ")}"
@@ -136,7 +143,8 @@ defmodule Stix.Error do
   defp expectation(:timestamp), do: "an RFC 3339 timestamp in UTC"
   defp expectation(:unsupported_type), do: "a type without a module of its own"
   defp expectation(:url), do: "a URL"
-  defp expectation({:const, value}), do: inspect(value)
+  defp expectation({:const, value}), do: JSON.encode!(value)
+  defp expectation({:one_of, values}), do: one_of(values)
   defp expectation({:integer, first..last//_}), do: "an integer from #{first} to #{last}"
   defp expectation({:identifier, {:only, types}}), do: "an identifier of type #{one_of(types)}"
   defp expectation({:identifier, {:except, []}}), do: "an identifier"
@@ -144,5 +152,5 @@ defmodule Stix.Error do
   defp expectation({:identifier, {:except, types}}),
     do: "an identifier of a type other than #{one_of(types)}"
 
-  defp one_of(types), do: Enum.join(types, " or ")
+  defp one_of(values), do: Enum.join(values, " or ")
 end

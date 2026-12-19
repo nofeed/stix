@@ -69,7 +69,8 @@ defmodule Stix.V21.BundleTest do
           module != Stix.Gadget,
           do: type
 
-    assert Enum.sort(types) == Enum.sort(["bundle" | for({type, _, _} <- objects(), do: type)])
+    objects = for {type, _module, _specific} <- objects(), do: type
+    assert Enum.sort(types) == Enum.sort(["bundle", "marking-definition" | objects])
 
     for type <- types do
       json = %{"type" => type, "id" => "#{type}--#{@uuid}"}
