@@ -1,0 +1,91 @@
+# Stix
+
+[STIX 2.1](https://docs.oasis-open.org/cti/stix/v2.1/stix-v2.1.html) (Structured Threat
+Information Expression) for Elixir: read, build, validate, version and write cyber threat
+intelligence.
+
+Version 0.1 covers indicators, malware, threat actors, attack patterns, identities,
+relationships, sightings and bundles. Other object types are read and written without loss,
+but not validated.
+
+Requires Elixir 1.20 or later. It has no runtime dependencies.
+
+## Usage
+
+```elixir
+alias Stix.V21.{Bundle, Indicator, Malware, Relationship}
+
+malware = Malware.new!(name: "Poison Ivy", is_family: true, malware_types: ["trojan"])
+
+indicator =
+  Indicator.new!(
+    name: "Poison Ivy C2",
+    pattern: "[ipv4-addr:value = '198.51.100.3']",
+    pattern_type: "stix",
+    valid_from: DateTime.utc_now()
+  )
+
+indicates =
+  Relationship.new!(
+    relationship_type: "indicates",
+    source_ref: indicator.id,
+    target_ref: malware.id
+  )
+
+json = Stix.encode!(Bundle.new!(objects: [malware, indicator, indicates]))
+{:ok, %Bundle{objects: objects}} = Stix.decode(json)
+```
+
+Errors say what is wrong and where:
+
+```elixir
+{:error, error} = Malware.new(is_family: true)
+error.reason  #=> :required
+error.path    #=> ["name"]
+```
+
+Objects are versioned as the specification describes:
+
+```elixir
+{:ok, renamed} = Stix.new_version(malware, name: "PoisonIvy")
+{:ok, :gt} = Stix.compare_versions(renamed, malware)
+{:ok, revoked} = Stix.revoke(renamed)
+```
+
+`new/1`, `decode/1` and `Stix.new_version/2` validate. Updating a struct directly does not.
+
+Decoding is lenient and building is strict. Custom properties are kept in the `custom` field, a
+map with string keys; building fails if it has standard or reserved names, also in nested values.
+Objects put in a bundle may keep reserved names, so received objects can be republished. Values
+outside the open vocabularies are valid. `Stix.V21.Vocabulary.non_suggested/1` lists those
+values, and the reserved names that decoding kept.
+
+[SPEC_NOTES.md](SPEC_NOTES.md) lists how ambiguous parts of the specification are handled.
+
+## Versions
+
+The library follows semantic versioning and stays on 0.x until it covers the whole
+specification. This is separate from the STIX version: every object has `spec_version: "2.1"`.
+
+## Roadmap
+
+- **0.2**: remaining domain objects; marking definitions, TLP and checks of granular marking
+  targets; language content; extension definitions, and validation of custom properties against
+  them; custom object types as structs.
+- **0.3**: all cyber-observable objects, deterministic UUIDv5 identifiers, observed data.
+- **1.0**: STIX patterning parser and evaluator, and a full conformance run.
+
+TAXII is out of scope.
+
+## Development
+
+[devenv](https://devenv.sh) provides Elixir and Erlang. `devenv shell` enters the environment
+(or use direnv), `mix deps.get` fetches
+dependencies, and `devenv test` runs every check, as CI does. Each check is also a command:
+`check-format`, `check-credo`, `check-dialyzer`, `check-tests`, `check-docs` and `check-output`.
+
+## License
+
+Copyright 2026 Nicholas Wieland. Licensed under the Apache License 2.0; see
+[LICENSE](LICENSE). The official examples in `test/fixtures/oasis` are copyright OASIS
+Open, under the license in that directory.

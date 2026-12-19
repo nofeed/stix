@@ -1,0 +1,27 @@
+# Specification notes
+
+How this library reads [STIX 2.1 Errata 01](https://docs.oasis-open.org/cti/stix/v2.1/stix-v2.1.html)
+where the text is ambiguous, or differs from the
+[OASIS JSON schemas](https://github.com/oasis-open/cti-stix2-json-schemas). Where they
+disagree, the choice is the one that lets valid real-world data through.
+
+The principle is a lenient consumer and a strict producer: decoding keeps what it is given and
+reports problems, while building and versioning reject what would not conform.
+
+| Section | Topic | What the library does |
+|---|---|---|
+| 2.5, 2.7 | Hash names | Custom names are accepted if they are 3-250 ASCII letters, digits, `-` or `_`, although section 2.5 says the names MUST come from `hash-algorithm-ov`. MD5 and SHA values must be hexadecimal of the right length. |
+| 2.9 | UUID version | Generates version 4. Accepts versions 1 to 5. |
+| 2.14 | Open vocabularies | Any string is accepted. `Stix.V21.Vocabulary.non_suggested/1` lists terms outside the vocabularies, and custom hash names. |
+| 2.16 | Timestamps | Any number of sub-second digits is kept. A leap second is accepted at 23:59:60 only. |
+| 3.1, 11.1 | Custom properties | Kept in the `custom` field, also on nested types and bundles. The name must be 3-250 characters of `a-z0-9_`, starting with a letter. When building, a standard property name in `custom` is an error. |
+| 3.2, 3.8 | `defanged` and reserved names | `defanged`, `severity`, `username`, `phone_number` and `action` MUST NOT appear on these objects. Decoding keeps them in `custom`, and `Stix.V21.Vocabulary.non_suggested/1` lists them. Building with them is an error, also in nested values, and so is a new version (or a revocation) until they are removed. Objects inside a bundle are exempt, so that received objects can be republished. |
+| 3.2 | `lang` | Must be well formed under RFC 5646. Subtags are not looked up in the registry. |
+| 3.2 | `extensions` | Must not be empty. Keys are `extension-definition--<uuid>` or end in `-ext`. Values are not checked. |
+| 3.6 | New versions | `modified` is the current time, or 1 ms after the previous value if the clock has not passed it. `type`, `spec_version`, `id`, `created` and `created_by_ref` cannot change; repeating the same value is accepted, in any form. |
+| 4.1 | CAPEC ids | On attack patterns, references with source name `capec` need an id like `CAPEC-163`. A CAPEC id under another source name is accepted, although the text says the source name MUST be `capec`. |
+| 4.11 | Malware `is_family` | Required, as in the schemas, although the text says optional. |
+| 5.1, 5.2 | Reference targets | References to relationship, sighting, bundle and meta objects are rejected; for `sighting_of_ref`, cyber-observables too. Custom types are accepted, because their category cannot be known from the name. |
+| 5.2 | Sighting `summary` | A boolean, as in the schemas, although the text says string. Its default is `false`; an absent value is `nil`. |
+| 7.2.3 | Granular markings | Only the syntax of selectors is checked, not whether they match content. |
+| 8 | Bundles | A bundle cannot contain a bundle. Object types that are not modelled yet are kept unchanged; only their `type` and `id` are checked. |

@@ -1,0 +1,107 @@
+defmodule Stix.Generators do
+  @moduledoc false
+  # Generates JSON maps for any object module from its property table.
+
+  import ExUnitProperties
+  import StreamData
+
+  alias Stix.Timestamp
+
+  # Pairs that must be in chronological order, as {earlier, later}.
+  @ordered [
+    {"created", "modified"},
+    {"first_seen", "last_seen"},
+    {"valid_from", "valid_until"},
+    {"start_time", "stop_time"}
+  ]
+
+  @spec json_object(module()) :: StreamData.t(map())
+  def json_object(module) do
+    properties = module.__properties__()
+    required = for {name, :required, type} <- properties, into: %{}, do: entry(name, type)
+    optional = for {name, :optional, type} <- properties, into: %{}, do: entry(name, type)
+
+    gen all required <- fixed_map(required),
+            optional <- optional_map(optional),
+            custom <- map_of(custom_name(), json_value(), max_length: 3) do
+      custom |> Map.merge(optional) |> Map.merge(required) |> put_in_order() |> valid_family()
+    end
+  end
+
+  @spec timestamp(Range.t()) :: StreamData.t(String.t())
+  def timestamp(digits \\ 0..12) do
+    gen all seconds <- integer(0..4_000_000_000),
+            fraction <- string(?0..?9, min_length: digits.first, max_length: digits.last) do
+      seconds = seconds |> DateTime.from_unix!() |> DateTime.to_iso8601() |> binary_slice(0, 19)
+      if fraction == "", do: seconds <> "Z", else: "#{seconds}.#{fraction}Z"
+    end
+  end
+
+  defp entry(name, type), do: {Atom.to_string(name), value(type)}
+
+  defp value({:const, value}), do: constant(value)
+  defp value({:list, type}), do: list_of(value(type), min_length: 1, max_length: 3)
+  defp value({:integer, range}), do: integer(range)
+  defp value({:open_vocab, _name}), do: text()
+
+  defp value({:identifier, {:only, types}}),
+    do: map(member_of(types), &Stix.Identifier.generate/1)
+
+  defp value({:identifier, {:except, _}}), do: constant(Stix.Identifier.generate("tool"))
+  defp value(:string), do: text()
+  defp value(:boolean), do: boolean()
+  defp value(:timestamp), do: timestamp()
+  defp value(:millisecond_timestamp), do: timestamp(3..12)
+  defp value(:language), do: member_of(["en", "de-CH", "zh-Hant-TW"])
+  defp value(:relationship_type), do: string([?a..?z, ?0..?9, ?-], min_length: 1)
+
+  defp value(:extensions) do
+    predefined = map(custom_name(), &(String.replace(&1, "_", "-") <> "-ext"))
+    defined = map(constant("extension-definition"), &Stix.Identifier.generate/1)
+    map_of(one_of([predefined, defined]), json_value(), min_length: 1, max_length: 3)
+  end
+
+  defp value({:struct, Stix.V21.ExternalReference}) do
+    member_of([
+      %{"source_name" => "capec", "external_id" => "CAPEC-163"},
+      %{"source_name" => "acme", "url" => "https://example.com/a?b=c", "x_acme" => nil},
+      %{"source_name" => "acme", "description" => "é", "hashes" => %{"x_foo" => "a"}}
+    ])
+  end
+
+  defp value({:struct, Stix.V21.GranularMarking}) do
+    constant(%{"lang" => "de", "selectors" => ["name", "labels.[0]"]})
+  end
+
+  defp value({:struct, module}), do: json_object(module)
+
+  defp text, do: string(:utf8, max_length: 20)
+  defp custom_name, do: map(string(?a..?z, min_length: 1, max_length: 10), &("x_" <> &1))
+
+  defp json_value do
+    tree(one_of([text(), integer(), float(), boolean(), constant(nil)]), fn leaf ->
+      one_of([list_of(leaf, max_length: 3), map_of(text(), leaf, max_length: 3)])
+    end)
+  end
+
+  defp put_in_order(map), do: Enum.reduce(@ordered, map, &put_in_order/2)
+
+  defp put_in_order({earlier, later}, map)
+       when is_map_key(map, earlier) and is_map_key(map, later) do
+    {:ok, a} = Timestamp.parse(map[earlier])
+    {:ok, b} = Timestamp.parse(map[later])
+
+    case Timestamp.compare(a, b) do
+      :lt -> map
+      :gt -> %{map | earlier => map[later], later => map[earlier]}
+      # `modified` is required and may equal `created`; the others may have to differ.
+      :eq when later == "modified" -> map
+      :eq -> Map.delete(map, later)
+    end
+  end
+
+  defp put_in_order(_pair, map), do: map
+
+  defp valid_family(%{"is_family" => true} = map), do: Map.put_new(map, "name", "family")
+  defp valid_family(map), do: map
+end

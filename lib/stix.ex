@@ -1,0 +1,108 @@
+defmodule Stix do
+  @moduledoc """
+  Reads, builds, versions and writes STIX 2.1 content.
+
+  This module works on JSON text and on any STIX object. The objects live in
+  modules namespaced by specification version, such as `Stix.V21.Indicator`.
+
+      iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME", identity_class: "organization")
+      iex> {:ok, json} = Stix.encode(identity)
+      iex> Stix.decode(json) == {:ok, identity}
+      true
+  """
+
+  alias Stix.{Error, V21, Versioned}
+
+  @type object :: V21.t()
+
+  @doc """
+  Decodes a JSON STIX object or bundle.
+
+      iex> json = ~s({"type": "bundle", "id": "bundle--5d0092c5-5f74-4287-9642-33f4c354e56d"})
+      iex> {:ok, bundle} = Stix.decode(json)
+      iex> bundle.id
+      "bundle--5d0092c5-5f74-4287-9642-33f4c354e56d"
+
+      iex> {:error, %Stix.Error{reason: {:invalid_json, _}}} = Stix.decode("{")
+  """
+  @spec decode(String.t()) :: {:ok, object()} | {:error, Error.t()}
+  def decode(json) when is_binary(json) do
+    case JSON.decode(json) do
+      {:ok, value} -> V21.decode(value)
+      {:error, reason} -> Error.new({:invalid_json, reason})
+    end
+  end
+
+  @doc "Like `decode/1`, but raises `Stix.Error`."
+  @spec decode!(String.t()) :: object()
+  def decode!(json), do: json |> decode() |> Error.unwrap!()
+
+  @doc """
+  Encodes an object as JSON, omitting absent properties.
+
+  Objects also implement `JSON.Encoder`, so they can be nested in other data.
+  """
+  @spec encode(object()) :: {:ok, String.t()} | {:error, Error.t()}
+  def encode(object) do
+    {:ok, JSON.encode!(object)}
+  rescue
+    # The standard library only has a raising encoder. These are its two errors:
+    # invalid UTF-8, and a value with no JSON representation.
+    exception in [ErlangError, Protocol.UndefinedError] ->
+      Error.new({:not_encodable, exception})
+  end
+
+  @doc "Like `encode/1`, but raises `Stix.Error`."
+  @spec encode!(object()) :: String.t()
+  def encode!(object), do: object |> encode() |> Error.unwrap!()
+
+  @doc """
+  Creates a new version: applies `changes` and moves `modified` forward.
+
+  Set a property to `nil` to remove it. `type`, `spec_version`, `id`,
+  `created` and `created_by_ref` cannot change. Revoked objects cannot have new versions.
+
+      iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME")
+      iex> {:ok, renamed} = Stix.new_version(identity, name: "ACME, Inc.")
+      iex> {renamed.name, renamed.id == identity.id, renamed.created == identity.created}
+      {"ACME, Inc.", true, true}
+      iex> Stix.compare_versions(renamed, identity)
+      {:ok, :gt}
+  """
+  @spec new_version(Versioned.t(), Enumerable.t()) :: {:ok, Versioned.t()} | {:error, Error.t()}
+  defdelegate new_version(object, changes), to: Versioned
+
+  @doc "Like `new_version/2`, but raises `Stix.Error`."
+  @spec new_version!(Versioned.t(), Enumerable.t()) :: Versioned.t()
+  def new_version!(object, changes), do: object |> new_version(changes) |> Error.unwrap!()
+
+  @doc """
+  Creates the final, revoked version of an object.
+
+      iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME")
+      iex> {:ok, revoked} = Stix.revoke(identity)
+      iex> revoked.revoked
+      true
+      iex> {:error, error} = Stix.revoke(revoked)
+      iex> error.reason
+      :revoked
+  """
+  @spec revoke(Versioned.t()) :: {:ok, Versioned.t()} | {:error, Error.t()}
+  def revoke(object), do: new_version(object, revoked: true)
+
+  @doc "Like `revoke/1`, but raises `Stix.Error`."
+  @spec revoke!(Versioned.t()) :: Versioned.t()
+  def revoke!(object), do: object |> revoke() |> Error.unwrap!()
+
+  @doc """
+  Tells whether the first object is an older (`:lt`), the same (`:eq`) or a
+  newer (`:gt`) version than the second. Both must have the same `id`.
+  """
+  @spec compare_versions(Versioned.t(), Versioned.t()) ::
+          {:ok, :lt | :eq | :gt} | {:error, Error.t()}
+  defdelegate compare_versions(object, other), to: Versioned, as: :compare
+
+  @doc "Like `compare_versions/2`, but raises `Stix.Error`."
+  @spec compare_versions!(Versioned.t(), Versioned.t()) :: :lt | :eq | :gt
+  def compare_versions!(object, other), do: object |> compare_versions(other) |> Error.unwrap!()
+end

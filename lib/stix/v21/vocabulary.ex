@@ -1,0 +1,163 @@
+defmodule Stix.V21.Vocabulary do
+  @moduledoc """
+  The open vocabularies (STIX 2.1 section 10) used by the implemented objects.
+
+  Values outside an open vocabulary are valid, so decoding accepts them. Use
+  `non_suggested/1` to find them.
+  """
+
+  alias Stix.Error
+  alias Stix.V21.Schema
+
+  @doc """
+  Returns the suggested values of a vocabulary.
+
+      iex> Stix.V21.Vocabulary.values("pattern-type-ov")
+      ["stix", "pcre", "sigma", "snort", "suricata", "yara"]
+  """
+  @spec values(String.t()) :: [String.t(), ...]
+  def values("attack-motivation-ov") do
+    ~w(
+      accidental coercion dominance ideology notoriety organizational-gain personal-gain
+      personal-satisfaction revenge unpredictable
+    )
+  end
+
+  def values("attack-resource-level-ov") do
+    ~w(
+      individual club contest team organization government
+    )
+  end
+
+  def values("hash-algorithm-ov") do
+    ~w(
+      MD5 SHA-1 SHA-256 SHA-512 SHA3-256 SHA3-512 SSDEEP TLSH
+    )
+  end
+
+  def values("identity-class-ov") do
+    ~w(
+      individual group system organization class unknown
+    )
+  end
+
+  def values("implementation-language-ov") do
+    ~w(
+      applescript bash c c++ c# go java javascript lua objective-c perl php powershell
+      python ruby rust scala swift typescript visual-basic x86-32 x86-64
+    )
+  end
+
+  def values("indicator-type-ov") do
+    ~w(
+      anomalous-activity anonymization benign compromised malicious-activity attribution
+      unknown
+    )
+  end
+
+  def values("industry-sector-ov") do
+    ~w(
+      agriculture aerospace automotive chemical commercial communications construction
+      defense education energy entertainment financial-services government
+      emergency-services government-local government-national government-public-services
+      government-regional healthcare hospitality-leisure infrastructure dams nuclear water
+      insurance legal manufacturing mining non-profit pharmaceuticals retail technology
+      telecommunications transportation utilities
+    )
+  end
+
+  def values("malware-capabilities-ov") do
+    ~w(
+      accesses-remote-machines anti-debugging anti-disassembly anti-emulation
+      anti-memory-forensics anti-sandbox anti-vm captures-input-peripherals
+      captures-output-peripherals captures-system-state-data cleans-traces-of-infection
+      commits-fraud communicates-with-c2 compromises-data-availability
+      compromises-data-integrity compromises-system-availability controls-local-machine
+      degrades-security-software degrades-system-updates determines-c2-server emails-spam
+      escalates-privileges evades-av exfiltrates-data fingerprints-host hides-artifacts
+      hides-executing-code infects-files infects-remote-machines installs-other-components
+      persists-after-system-reboot prevents-artifact-access prevents-artifact-deletion
+      probes-network-environment self-modifies steals-authentication-credentials
+      violates-system-operational-integrity
+    )
+  end
+
+  def values("malware-type-ov") do
+    ~w(
+      adware backdoor bot bootkit ddos downloader dropper exploit-kit keylogger ransomware
+      remote-access-trojan resource-exploitation rogue-security-software rootkit
+      screen-capture spyware trojan unknown virus webshell wiper worm
+    )
+  end
+
+  def values("pattern-type-ov") do
+    ~w(
+      stix pcre sigma snort suricata yara
+    )
+  end
+
+  def values("processor-architecture-ov") do
+    ~w(
+      alpha arm ia-64 mips powerpc sparc x86 x86-64
+    )
+  end
+
+  def values("threat-actor-role-ov") do
+    ~w(
+      agent director independent infrastructure-architect infrastructure-operator
+      malware-author sponsor
+    )
+  end
+
+  def values("threat-actor-sophistication-ov") do
+    ~w(
+      none minimal intermediate advanced expert innovator strategic
+    )
+  end
+
+  def values("threat-actor-type-ov") do
+    ~w(
+      activist competitor crime-syndicate criminal hacker insider-accidental
+      insider-disgruntled nation-state private-sector sensationalist spy terrorist unknown
+    )
+  end
+
+  @doc """
+  Lists the terms of an object that its vocabularies do not suggest, including
+  custom hash names, each with its path.
+
+  Custom properties with a name that STIX reserves are listed too. They cannot
+  be built, but decoding keeps them.
+
+      iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME", sectors: ["energy", "space"])
+      iex> Stix.V21.Vocabulary.non_suggested(identity)
+      [{["sectors", 1], "space"}]
+  """
+  @spec non_suggested(struct()) :: [{Error.path(), String.t()}]
+  def non_suggested(%module{} = struct) do
+    reserved =
+      for name <- Schema.reserved(module), is_map_key(struct.custom, name), do: {[], name}
+
+    terms =
+      for {name, _presence, type} <- module.__properties__(),
+          value = Map.fetch!(struct, name),
+          {path, term} <- walk(type, value),
+          do: {[Atom.to_string(name) | path], term}
+
+    terms ++ reserved
+  end
+
+  defp walk({:open_vocab, name}, term), do: if(term in values(name), do: [], else: [{[], term}])
+  defp walk({:struct, _module}, struct), do: non_suggested(struct)
+
+  defp walk(:hashes, hashes),
+    do: for(name <- Map.keys(hashes) -- values("hash-algorithm-ov"), do: {[], name})
+
+  defp walk({:list, type}, values) do
+    for {value, index} <- Enum.with_index(values),
+        {path, term} <- walk(type, value),
+        do: {[index | path], term}
+  end
+
+  defp walk(_type, _value), do: []
+end

@@ -1,0 +1,132 @@
+defmodule Stix.V21.Object do
+  @moduledoc false
+  # What every STIX Domain and Relationship Object shares: the common properties
+  # (section 3.2) and versioning (section 3.6).
+  #
+  #     use Stix.V21.Object, type: "identity", required: [...], optional: [...]
+
+  alias Stix.{Error, Identifier, Timestamp}
+  alias Stix.V21.{Property, Schema}
+
+  @immutable [:type, :spec_version, :id, :created, :created_by_ref]
+
+  defmacro __using__(opts) do
+    quote bind_quoted: [opts: opts] do
+      alias Stix.V21.Object
+
+      use Stix.V21.Schema, Object.properties(opts)
+
+      @doc """
+      Builds and validates a new object from Elixir values.
+
+      `id`, `created` and `modified` are generated unless given. Custom
+      properties go in `custom`, a map with string keys.
+      """
+      @impl true
+      def new(attributes), do: Object.new(__MODULE__, attributes)
+
+      @impl true
+      def decode(value), do: Object.decode(__MODULE__, value)
+
+      defoverridable new: 1, decode: 1
+
+      defimpl Stix.Versioned do
+        defdelegate new_version(object, changes), to: Object
+        defdelegate compare(object, other), to: Object
+      end
+    end
+  end
+
+  @spec properties(keyword()) :: keyword()
+  def properties(opts) do
+    type = Keyword.fetch!(opts, :type)
+
+    required = [
+      type: {:const, type},
+      spec_version: {:const, "2.1"},
+      id: {:identifier, {:only, [type]}},
+      created: :millisecond_timestamp,
+      modified: :millisecond_timestamp
+    ]
+
+    optional = [
+      created_by_ref: {:identifier, {:only, ["identity"]}},
+      revoked: :boolean,
+      labels: {:list, :string},
+      confidence: {:integer, 0..100},
+      lang: :language,
+      external_references: {:list, {:struct, Stix.V21.ExternalReference}},
+      object_marking_refs: {:list, {:identifier, {:only, ["marking-definition"]}}},
+      granular_markings: {:list, {:struct, Stix.V21.GranularMarking}},
+      extensions: :extensions
+    ]
+
+    [
+      required: required ++ Keyword.get(opts, :required, []),
+      optional: Keyword.get(opts, :optional, []) ++ optional
+    ]
+  end
+
+  @spec new(module(), Enumerable.t()) :: {:ok, struct()} | {:error, Error.t()}
+  def new(module, attributes) do
+    {:ok, now} = Timestamp.from_datetime(DateTime.utc_now(:millisecond))
+    attributes = Map.merge(%{created: now}, Map.new(attributes))
+    # The first version has the same created and modified (section 3.6).
+    generated = %{id: Identifier.generate(struct(module).type), modified: attributes.created}
+
+    Schema.new(module, Map.merge(generated, attributes))
+  end
+
+  @spec decode(module(), term()) :: {:ok, struct()} | {:error, Error.t()}
+  def decode(module, value) do
+    with {:ok, object} <- Schema.decode(module, value),
+         :ok <- Schema.not_before(object, :modified, :created),
+         do: {:ok, object}
+  end
+
+  @spec new_version(struct(), Enumerable.t()) :: {:ok, struct()} | {:error, Error.t()}
+  def new_version(%{revoked: true}, _changes), do: Error.new(:revoked, ["revoked"])
+
+  def new_version(%module{} = object, changes) do
+    changes = Map.new(changes)
+
+    with :ok <- check_immutable(object, changes),
+         {:ok, modified} <- Timestamp.now_after(object.modified),
+         attributes = object |> Map.from_struct() |> Map.put(:modified, modified),
+         {:ok, version} <-
+           Schema.new(module, Map.merge(attributes, Map.drop(changes, @immutable))),
+         :ok <- check_later(version, object) do
+      {:ok, version}
+    end
+  end
+
+  @spec compare(struct(), struct()) :: {:ok, :lt | :eq | :gt} | {:error, Error.t()}
+  def compare(%{id: id, modified: a}, %{id: id, modified: b}), do: {:ok, Timestamp.compare(a, b)}
+  def compare(_object, _other), do: Error.new(:different_objects, ["id"])
+
+  defp check_immutable(object, changes) do
+    case Enum.find(changes, fn {name, value} ->
+           name in @immutable and not same?(Map.fetch!(object, name), value)
+         end) do
+      nil -> :ok
+      {name, _value} -> Error.new(:immutable, [Atom.to_string(name)])
+    end
+  end
+
+  # The same instant may come as a `DateTime`, as text or with other precision.
+  defp same?(%Timestamp{} = current, value) do
+    case Property.cast(:timestamp, value) do
+      {:ok, timestamp} -> Timestamp.compare(timestamp, current) == :eq
+      {:error, _error} -> false
+    end
+  end
+
+  defp same?(current, value), do: current == value
+
+  defp check_later(version, object) do
+    case Timestamp.compare(version.modified, object.modified) do
+      :gt -> :ok
+      _ -> Error.new({:after, "modified"}, ["modified"])
+    end
+  end
+end
