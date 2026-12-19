@@ -24,13 +24,35 @@ defmodule Stix do
       "bundle--5d0092c5-5f74-4287-9642-33f4c354e56d"
 
       iex> {:error, %Stix.Error{reason: {:invalid_json, _}}} = Stix.decode("{")
+
+  An object with a repeated key is an error, because JSON parsers disagree on
+  which of the values counts.
   """
   @spec decode(String.t()) :: {:ok, object()} | {:error, Error.t()}
   def decode(json) when is_binary(json) do
-    case JSON.decode(json) do
-      {:ok, value} -> V21.decode(value)
-      {:error, reason} -> Error.new({:invalid_json, reason})
+    case JSON.decode(json, [], object_finish: &finish_object/2) do
+      {value, _acc, ""} ->
+        V21.decode(value)
+
+      {_value, _acc, <<byte, _::binary>> = rest} ->
+        Error.new({:invalid_json, {:invalid_byte, byte_size(json) - byte_size(rest), byte}})
+
+      {:error, reason} ->
+        Error.new({:invalid_json, reason})
     end
+  catch
+    {:duplicate_key, _key} = reason -> Error.new(reason)
+  end
+
+  defp finish_object(pairs, acc) do
+    object = Map.new(pairs)
+
+    if map_size(object) < length(pairs) do
+      keys = for {key, _value} <- pairs, do: key
+      throw({:duplicate_key, hd(keys -- Map.keys(object))})
+    end
+
+    {object, acc}
   end
 
   @doc "Like `decode/1`, but raises `Stix.Error`."
@@ -46,9 +68,10 @@ defmodule Stix do
   def encode(object) do
     {:ok, JSON.encode!(object)}
   rescue
-    # The standard library only has a raising encoder. These are its two errors:
-    # invalid UTF-8, and a value with no JSON representation.
-    exception in [ErlangError, Protocol.UndefinedError] ->
+    # The standard library only has a raising encoder. These are its two errors,
+    # invalid UTF-8 and a value with no JSON representation, and that of a
+    # `custom` that is not a map.
+    exception in [ErlangError, Protocol.UndefinedError, BadMapError] ->
       Error.new({:not_encodable, exception})
   end
 
@@ -59,8 +82,13 @@ defmodule Stix do
   @doc """
   Creates a new version: applies `changes` and moves `modified` forward.
 
-  Set a property to `nil` to remove it. `type`, `spec_version`, `id`,
-  `created` and `created_by_ref` cannot change. Revoked objects cannot have new versions.
+  Set a property to `nil` to remove it. Custom properties change as a whole,
+  through `custom`. `type`, `spec_version`, `id`, `created` and
+  `created_by_ref` cannot change. Revoked objects cannot have new versions.
+
+  This function, `revoke/1` and `compare_versions/2` raise
+  `Protocol.UndefinedError` for bundles, which have no versions, and for
+  `Stix.V21.Unsupported` objects.
 
       iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME")
       iex> {:ok, renamed} = Stix.new_version(identity, name: "ACME, Inc.")

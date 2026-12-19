@@ -11,6 +11,8 @@ defmodule Stix.V21.Object do
   @immutable [:type, :spec_version, :id, :created, :created_by_ref]
 
   defmacro __using__(opts) do
+    opts = Schema.expand_aliases(opts, __CALLER__)
+
     quote bind_quoted: [opts: opts] do
       alias Stix.V21.Object
 
@@ -19,16 +21,16 @@ defmodule Stix.V21.Object do
       @doc """
       Builds and validates a new object from Elixir values.
 
-      `id`, `created` and `modified` are generated unless given. Custom
-      properties go in `custom`, a map with string keys.
+      Attribute names are atoms, and `nil` means absent. `id`, `created` and
+      `modified` are generated unless given. A timestamp can be a `DateTime`, text
+      or a `Stix.Timestamp`, which is what the struct will have. Nested values
+      are structs, or maps with string keys as in JSON. Custom properties go in
+      `custom`, a map with string keys.
       """
-      @impl true
       def new(attributes), do: Object.new(__MODULE__, attributes)
 
       @impl true
       def decode(value), do: Object.decode(__MODULE__, value)
-
-      defoverridable new: 1, decode: 1
 
       defimpl Stix.Versioned do
         defdelegate new_version(object, changes), to: Object
@@ -70,11 +72,14 @@ defmodule Stix.V21.Object do
   @spec new(module(), Enumerable.t()) :: {:ok, struct()} | {:error, Error.t()}
   def new(module, attributes) do
     {:ok, now} = Timestamp.from_datetime(DateTime.utc_now(:millisecond))
-    attributes = Map.merge(%{created: now}, Map.new(attributes))
-    # The first version has the same created and modified (section 3.6).
-    generated = %{id: Identifier.generate(struct(module).type), modified: attributes.created}
+    attributes = Map.new(attributes)
 
-    Schema.new(module, Map.merge(generated, attributes))
+    Schema.new(module, attributes, %{
+      id: Identifier.generate(struct(module).type),
+      created: now,
+      # The first version has the same created and modified (section 3.6).
+      modified: attributes[:created] || now
+    })
   end
 
   @spec decode(module(), term()) :: {:ok, struct()} | {:error, Error.t()}
@@ -91,13 +96,13 @@ defmodule Stix.V21.Object do
     changes = Map.new(changes)
 
     with :ok <- check_immutable(object, changes),
-         {:ok, modified} <- Timestamp.now_after(object.modified),
-         attributes = object |> Map.from_struct() |> Map.put(:modified, modified),
-         {:ok, version} <-
-           Schema.new(module, Map.merge(attributes, Map.drop(changes, @immutable))),
-         :ok <- check_later(version, object) do
-      {:ok, version}
-    end
+         {:ok, [modified]} <-
+           Property.collect([{"modified", object.modified}], &Timestamp.now_after/1),
+         attributes = object |> Map.from_struct() |> Map.delete(:modified),
+         attributes = Map.merge(attributes, Map.drop(changes, @immutable)),
+         {:ok, version} <- Schema.new(module, attributes, %{modified: modified}),
+         :ok <- check_later(version, object),
+         do: {:ok, version}
   end
 
   @spec compare(struct(), struct()) :: {:ok, :lt | :eq | :gt} | {:error, Error.t()}

@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-## [0.1.0]
+## [0.1.0] - 2026-12-19
 
 ### Added
 
@@ -17,3 +17,6 @@ All notable changes to this project are documented here. The format is based on
 - Bundles. Object types that are not modelled yet are read and written without loss.
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
+
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/nofeed/stix/releases/tag/v0.1.0

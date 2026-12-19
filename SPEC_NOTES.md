@@ -2,14 +2,18 @@
 
 How this library reads [STIX 2.1 Errata 01](https://docs.oasis-open.org/cti/stix/v2.1/stix-v2.1.html)
 where the text is ambiguous, or differs from the
-[OASIS JSON schemas](https://github.com/oasis-open/cti-stix2-json-schemas). Where they
-disagree, the choice is the one that lets valid real-world data through.
+[OASIS JSON schemas](https://github.com/oasis-open/cti-stix2-json-schemas).
 
-The principle is a lenient consumer and a strict producer: decoding keeps what it is given and
-reports problems, while building and versioning reject what would not conform.
+The principle is a lenient consumer and a strict producer. Decoding keeps custom content,
+reserved names and terms outside the vocabularies, and can list the last two; any other violation
+is an error. Building and versioning also reject reserved names. Neither checks the values of
+custom properties and extensions, which the specification does restrict: for example, lists must
+not be empty (section 2.12).
 
 | Section | Topic | What the library does |
 |---|---|---|
+| 2.3 | Repeated JSON keys | An error, in any JSON object. |
+| 2.5 | URLs | Must be valid under RFC 3986 and have a scheme. IPv6 zone identifiers and the `v1.` address form are not supported. |
 | 2.5, 2.7 | Hash names | Custom names are accepted if they are 3-250 ASCII letters, digits, `-` or `_`, although section 2.5 says the names MUST come from `hash-algorithm-ov`. MD5 and SHA values must be hexadecimal of the right length. |
 | 2.9 | UUID version | Generates version 4. Accepts versions 1 to 5. |
 | 2.14 | Open vocabularies | Any string is accepted. `Stix.V21.Vocabulary.non_suggested/1` lists terms outside the vocabularies, and custom hash names. |

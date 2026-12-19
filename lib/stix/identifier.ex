@@ -48,16 +48,23 @@ defmodule Stix.Identifier do
   def type(_id), do: :error
 
   # Section 3.1: lowercase words separated by single hyphens, 3 to 250 characters.
-  defp type_name?(type) do
-    byte_size(type) in 3..250 and type =~ ~r/\A[a-z][a-z0-9]*(-[a-z0-9]+)*\z/
-  end
+  defp type_name?(<<first, rest::binary>> = type) when first in ?a..?z,
+    do: byte_size(type) in 3..250 and words?(rest)
+
+  defp type_name?(_type), do: false
+
+  # Binary matching, because a regular expression is much slower here and every
+  # reference in every object passes through it.
+  defp words?(<<?-, char, rest::binary>>) when char in ?a..?z or char in ?0..?9, do: words?(rest)
+  defp words?(<<char, rest::binary>>) when char in ?a..?z or char in ?0..?9, do: words?(rest)
+  defp words?(rest), do: rest == ""
 
   defp uuid?(
          <<a::binary-8, "-", b::binary-4, "-", version, c::binary-3, "-", variant, d::binary-3,
            "-", e::binary-12>>
        )
        when version in ?1..?5 and variant in ~c"89abAB" do
-    match?({:ok, _}, Base.decode16(a <> b <> c <> d <> e, case: :mixed))
+    Base.valid16?(a <> b <> c <> d <> e, case: :mixed)
   end
 
   defp uuid?(_uuid), do: false

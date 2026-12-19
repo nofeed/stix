@@ -12,6 +12,35 @@ defmodule Stix.Error do
       "spec_version: is required"
   """
 
+  @typedoc """
+  What a value should have been.
+
+  `:atom_keys` is about the attributes given to `new/1`, and
+  `:unsupported_type` about a `Stix.V21.Unsupported` whose type has its own module.
+  """
+  @type expected ::
+          :atom_keys
+          | :boolean
+          | :capec_id
+          | :extension_key
+          | :hash
+          | :hash_name
+          | :language
+          | :list
+          | :map_with_string_keys
+          | :millisecond_timestamp
+          | :object
+          | :property_name
+          | :relationship_type
+          | :selector
+          | :string
+          | :timestamp
+          | :unsupported_type
+          | :url
+          | {:const, String.t()}
+          | {:integer, Range.t()}
+          | {:identifier, {:only | :except, [type_name :: String.t()]}}
+
   @type reason ::
           :required
           | :unknown_property
@@ -22,11 +51,12 @@ defmodule Stix.Error do
           | :revoked
           | :different_objects
           | :not_a_stix_object
-          | {:expected, term()}
+          | {:expected, expected()}
           | {:any_of, [String.t()]}
           | {:only_one_of, [String.t()]}
           | {:not_before, String.t()}
           | {:after, String.t()}
+          | {:duplicate_key, String.t()}
           | {:invalid_json, term()}
           | {:not_encodable, Exception.t()}
 
@@ -67,11 +97,49 @@ defmodule Stix.Error do
   defp describe(:revoked), do: "object is revoked and cannot have new versions"
   defp describe(:different_objects), do: "objects do not share the same id"
   defp describe(:not_a_stix_object), do: "is not a STIX Object"
-  defp describe({:expected, type}), do: "expected #{inspect(type)}"
+  defp describe({:expected, expected}), do: "expected #{expectation(expected)}"
   defp describe({:any_of, names}), do: "needs at least one of #{Enum.join(names, ", ")}"
   defp describe({:only_one_of, names}), do: "needs exactly one of #{Enum.join(names, ", ")}"
   defp describe({:not_before, name}), do: "must not be earlier than #{name}"
   defp describe({:after, name}), do: "must be later than #{name}"
+  defp describe({:duplicate_key, key}), do: "the key #{inspect(key)} is repeated in a JSON object"
   defp describe({:invalid_json, reason}), do: "invalid JSON: #{inspect(reason)}"
   defp describe({:not_encodable, exception}), do: Exception.message(exception)
+
+  defp expectation(:atom_keys), do: "attribute names to be atoms"
+  defp expectation(:boolean), do: "a boolean"
+  defp expectation(:capec_id), do: "an id like CAPEC-163"
+
+  defp expectation(:extension_key),
+    do: "an extension-definition identifier or a name ending in -ext"
+
+  defp expectation(:hash), do: "a hash of the right length and format"
+  defp expectation(:hash_name), do: "a hash name of 3-250 letters, digits, hyphens or underscores"
+  defp expectation(:language), do: "an RFC 5646 language tag"
+  defp expectation(:list), do: "a list"
+  defp expectation(:map_with_string_keys), do: "a map with string keys"
+
+  defp expectation(:millisecond_timestamp),
+    do: "an RFC 3339 timestamp in UTC with at least millisecond precision"
+
+  defp expectation(:object), do: "an object"
+
+  defp expectation(:property_name),
+    do: "a property name of 3-250 characters of a-z, 0-9 and _, starting with a letter"
+
+  defp expectation(:relationship_type), do: "a relationship type of a-z, 0-9 and hyphens"
+  defp expectation(:selector), do: "a granular marking selector"
+  defp expectation(:string), do: "a string"
+  defp expectation(:timestamp), do: "an RFC 3339 timestamp in UTC"
+  defp expectation(:unsupported_type), do: "a type without a module of its own"
+  defp expectation(:url), do: "a URL"
+  defp expectation({:const, value}), do: inspect(value)
+  defp expectation({:integer, first..last//_}), do: "an integer from #{first} to #{last}"
+  defp expectation({:identifier, {:only, types}}), do: "an identifier of type #{one_of(types)}"
+  defp expectation({:identifier, {:except, []}}), do: "an identifier"
+
+  defp expectation({:identifier, {:except, types}}),
+    do: "an identifier of a type other than #{one_of(types)}"
+
+  defp one_of(types), do: Enum.join(types, " or ")
 end

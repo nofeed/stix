@@ -1,23 +1,26 @@
 defmodule Stix.MixProject do
   use Mix.Project
 
+  @version "0.1.0"
   @source_url "https://github.com/nofeed/stix"
 
   def project do
     [
       app: :stix,
-      version: "0.1.0",
+      version: @version,
       elixir: "~> 1.20",
       description: "STIX 2.1 (Structured Threat Information Expression) for Elixir",
-      # Tests define object types, which consolidated protocols would ignore.
-      consolidate_protocols: Mix.env() != :test,
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
       package: package(),
       source_url: @source_url,
-      docs: [main: "readme", extras: ["README.md", "SPEC_NOTES.md", "CHANGELOG.md", "LICENSE"]],
-      dialyzer: [plt_local_path: "priv/plts"]
+      docs: [
+        main: "readme",
+        source_ref: "v#{@version}",
+        extras: ["README.md", "SPEC_NOTES.md", "CHANGELOG.md", "LICENSE"]
+      ],
+      dialyzer: [plt_local_path: "priv/plts", plt_add_apps: [:ex_unit]]
     ]
   end
 

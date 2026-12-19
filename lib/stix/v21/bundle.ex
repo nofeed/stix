@@ -14,12 +14,15 @@ defmodule Stix.V21.Bundle do
     required: [type: {:const, "bundle"}, id: {:identifier, {:only, ["bundle"]}}],
     optional: [objects: {:list, {:struct, Stix.V21}}]
 
-  @doc "Builds and validates a bundle. `id` is generated unless given."
-  @impl true
-  def new(attributes) do
-    generated = %{id: Stix.Identifier.generate("bundle")}
-    Schema.new(__MODULE__, Map.merge(generated, Map.new(attributes)))
-  end
+  @doc """
+  Builds and validates a bundle. `id` is generated unless given.
+
+  `objects` are structs, or maps with string keys as in JSON. They may be of any
+  type, and keep the property names that STIX reserves, so that objects from
+  others can be republished.
+  """
+  def new(attributes),
+    do: Schema.new(__MODULE__, attributes, %{id: Stix.Identifier.generate("bundle")})
 
   @impl true
   def validate(%__MODULE__{objects: objects}) do

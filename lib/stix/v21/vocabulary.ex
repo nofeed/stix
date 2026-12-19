@@ -10,7 +10,24 @@ defmodule Stix.V21.Vocabulary do
   alias Stix.V21.Schema
 
   @doc """
-  Returns the suggested values of a vocabulary.
+  Returns the suggested values of a vocabulary. Raises if there is none by that name.
+
+  | Vocabulary | Used by |
+  |---|---|
+  | `attack-motivation-ov` | threat actor: `primary_motivation`, `secondary_motivations`, `personal_motivations` |
+  | `attack-resource-level-ov` | threat actor: `resource_level` |
+  | `hash-algorithm-ov` | external reference: names in `hashes` |
+  | `identity-class-ov` | identity: `identity_class` |
+  | `implementation-language-ov` | malware: `implementation_languages` |
+  | `indicator-type-ov` | indicator: `indicator_types` |
+  | `industry-sector-ov` | identity: `sectors` |
+  | `malware-capabilities-ov` | malware: `capabilities` |
+  | `malware-type-ov` | malware: `malware_types` |
+  | `pattern-type-ov` | indicator: `pattern_type` |
+  | `processor-architecture-ov` | malware: `architecture_execution_envs` |
+  | `threat-actor-role-ov` | threat actor: `roles` |
+  | `threat-actor-sophistication-ov` | threat actor: `sophistication` |
+  | `threat-actor-type-ov` | threat actor: `threat_actor_types` |
 
       iex> Stix.V21.Vocabulary.values("pattern-type-ov")
       ["stix", "pcre", "sigma", "snort", "suricata", "yara"]
@@ -127,16 +144,19 @@ defmodule Stix.V21.Vocabulary do
   custom hash names, each with its path.
 
   Custom properties with a name that STIX reserves are listed too. They cannot
-  be built, but decoding keeps them.
+  be built, but decoding keeps them. The path of a name ends with that name, as
+  in `["custom", "severity"]` or `["hashes", "x_foo"]`.
 
       iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME", sectors: ["energy", "space"])
       iex> Stix.V21.Vocabulary.non_suggested(identity)
       [{["sectors", 1], "space"}]
   """
-  @spec non_suggested(struct()) :: [{Error.path(), String.t()}]
+  @spec non_suggested(Stix.V21.t()) :: [{Error.path(), String.t()}]
   def non_suggested(%module{} = struct) do
     reserved =
-      for name <- Schema.reserved(module), is_map_key(struct.custom, name), do: {[], name}
+      for name <- Schema.reserved(module),
+          is_map_key(struct.custom, name),
+          do: {["custom", name], name}
 
     terms =
       for {name, _presence, type} <- module.__properties__(),
@@ -151,7 +171,7 @@ defmodule Stix.V21.Vocabulary do
   defp walk({:struct, _module}, struct), do: non_suggested(struct)
 
   defp walk(:hashes, hashes),
-    do: for(name <- Map.keys(hashes) -- values("hash-algorithm-ov"), do: {[], name})
+    do: for(name <- Map.keys(hashes) -- values("hash-algorithm-ov"), do: {[name], name})
 
   defp walk({:list, type}, values) do
     for {value, index} <- Enum.with_index(values),

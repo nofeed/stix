@@ -30,17 +30,27 @@ defmodule Stix.V21.Property do
   def cast({:list, _type}, []), do: Error.new(:empty)
 
   def cast({:list, type}, [_ | _] = values) do
-    values
-    |> Enum.with_index(fn value, index -> {index, value} end)
-    |> collect(&cast(type, &1))
+    if List.improper?(values) do
+      Error.new({:expected, :list})
+    else
+      values
+      |> Enum.with_index(fn value, index -> {index, value} end)
+      |> collect(&cast(type, &1))
+    end
   end
+
+  def cast({:list, _type}, _value), do: Error.new({:expected, :list})
 
   def cast(type, value) when type in [:hashes, :extensions] and value == %{},
     do: Error.new(:empty)
 
-  def cast(type, %{} = value) when type in [:hashes, :extensions] and not is_struct(value) do
-    entries = for {key, _} = entry <- value, do: {key, entry}
-    with {:ok, _entries} <- collect(entries, &entry(type, &1)), do: {:ok, value}
+  def cast(type, value) when type in [:hashes, :extensions] do
+    if string_keys?(value) do
+      entries = for {key, _} = entry <- value, do: {key, entry}
+      with {:ok, _entries} <- collect(entries, &entry(type, &1)), do: {:ok, value}
+    else
+      Error.new({:expected, :map_with_string_keys})
+    end
   end
 
   def cast(:timestamp, %Timestamp{} = value), do: {:ok, value}
@@ -72,9 +82,13 @@ defmodule Stix.V21.Property do
     end
   end
 
+  # False for structs, whose keys are atoms.
+  @spec string_keys?(term()) :: boolean()
+  def string_keys?(value), do: is_map(value) and Enum.all?(Map.keys(value), &is_binary/1)
+
   # Custom property names (section 3.1).
-  @spec name?(term()) :: boolean()
-  def name?(name), do: is_binary(name) and name =~ ~r/\A[a-z][a-z0-9_]{2,249}\z/
+  @spec name?(String.t()) :: boolean()
+  def name?(name), do: name =~ ~r/\A[a-z][a-z0-9_]{2,249}\z/
 
   # The typespec of a property, as quoted code.
   @spec typespec(type()) :: Macro.t()
@@ -107,7 +121,12 @@ defmodule Stix.V21.Property do
   defp allowed?({:only, types}, type), do: type in types
   defp allowed?({:except, types}, type), do: type not in types
 
-  defp format?(:url, value), do: match?({:ok, %URI{scheme: <<_, _::binary>>}}, URI.new(value))
+  # `URI.new/1` does not check percent-encoding.
+  defp format?(:url, value) do
+    match?({:ok, %URI{scheme: <<_, _::binary>>}}, URI.new(value)) and
+      not (value =~ ~r/%(?![0-9a-fA-F]{2})/)
+  end
+
   defp format?(:relationship_type, value), do: value =~ ~r/\A[a-z0-9-]+\z/
 
   # Section 7.2.3: property names, dictionary keys and `[n]` indexes joined by dots.
@@ -130,12 +149,9 @@ defmodule Stix.V21.Property do
       )\z/ix
   end
 
-  # A string where the type is a list or an object.
-  defp format?(_type, _value), do: false
-
   defp entry(:hashes, {name, value}) do
     cond do
-      not (is_binary(name) and name =~ ~r/\A[a-zA-Z0-9_-]{3,250}\z/) ->
+      not (name =~ ~r/\A[a-zA-Z0-9_-]{3,250}\z/) ->
         Error.new({:expected, :hash_name})
 
       valid?(:string, value) and hash?(name, value) ->
@@ -146,15 +162,13 @@ defmodule Stix.V21.Property do
     end
   end
 
-  defp entry(:extensions, {"extension-definition--" <> _ = key, value}),
-    do:
-      with(
-        {:ok, _} <- cast({:identifier, {:only, ["extension-definition"]}}, key),
-        do: {:ok, value}
-      )
+  defp entry(:extensions, {"extension-definition--" <> _ = key, value}) do
+    with {:ok, _key} <- cast({:identifier, {:only, ["extension-definition"]}}, key),
+         do: {:ok, value}
+  end
 
   defp entry(:extensions, {key, value}) do
-    if is_binary(key) and key =~ ~r/\A[a-z][a-z0-9-]*-ext\z/,
+    if key =~ ~r/\A[a-z][a-z0-9-]*-ext\z/,
       do: {:ok, value},
       else: Error.new({:expected, :extension_key})
   end
@@ -166,5 +180,5 @@ defmodule Stix.V21.Property do
   defp hash?(_name, _value), do: true
 
   defp hex?(value, size),
-    do: byte_size(value) == size and match?({:ok, _}, Base.decode16(value, case: :mixed))
+    do: byte_size(value) == size and Base.valid16?(value, case: :mixed)
 end

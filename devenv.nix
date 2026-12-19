@@ -20,6 +20,7 @@
     check-tests.exec = ''
       set -e
       MIX_ENV=test mix compile --warnings-as-errors
+      MIX_ENV=test mix xref graph --format cycles --label compile-connected --fail-above 0
       MIX_ENV=test mix test --cover --warnings-as-errors
     '';
 

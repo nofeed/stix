@@ -34,7 +34,8 @@ defmodule Stix.V21 do
   @doc """
   Validates decoded JSON into the struct for its type.
 
-  Types that are not modelled yet become `Stix.V21.Unsupported`.
+  Types that are not modelled yet become `Stix.V21.Unsupported`. Also takes a
+  struct, to validate it again after updating it directly.
 
       iex> {:error, error} = Stix.V21.decode(%{"id" => "identity--1"})
       iex> {error.reason, error.path}
@@ -53,7 +54,7 @@ defmodule Stix.V21 do
   def decode(%{"type" => "relationship"} = map), do: Relationship.decode(map)
   def decode(%{"type" => "sighting"} = map), do: Sighting.decode(map)
   def decode(%{"type" => "threat-actor"} = map), do: ThreatActor.decode(map)
-  def decode(value), do: Unsupported.decode(value)
+  def decode(value), do: Unsupported.from_map(value)
 
   @doc "Like `decode/1`, but raises `Stix.Error`."
   @spec decode!(term()) :: t()

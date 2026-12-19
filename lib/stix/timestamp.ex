@@ -30,8 +30,8 @@ defmodule Stix.Timestamp do
   def parse(<<date::binary-10, "T", time::binary-8, rest::binary>>) do
     with {:ok, _date} <- Date.from_iso8601(date),
          true <- time?(time),
-         [_match | digits] <- Regex.run(~r/\A(?:\.([0-9]+))?Z\z/, rest) do
-      {:ok, %__MODULE__{seconds: date <> "T" <> time, fraction: Enum.join(digits)}}
+         {:ok, fraction} <- fraction(rest) do
+      {:ok, %__MODULE__{seconds: date <> "T" <> time, fraction: fraction}}
     else
       _ -> Error.new({:expected, :timestamp})
     end
@@ -105,6 +105,19 @@ defmodule Stix.Timestamp do
   defp sort_key(%__MODULE__{seconds: seconds, fraction: fraction}) do
     {seconds, String.trim_trailing(fraction, "0")}
   end
+
+  defp fraction("Z"), do: {:ok, ""}
+
+  defp fraction("." <> rest) when byte_size(rest) > 1 do
+    with <<digits::binary-size(byte_size(^rest) - 1), "Z">> <- rest,
+         true <- digits?(digits),
+         do: {:ok, digits}
+  end
+
+  defp fraction(_rest), do: :error
+
+  defp digits?(<<digit, rest::binary>>) when digit in ?0..?9, do: digits?(rest)
+  defp digits?(rest), do: rest == ""
 
   # Leap seconds are only ever inserted at the end of a UTC day.
   defp time?("23:59:60"), do: true

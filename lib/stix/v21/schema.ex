@@ -15,13 +15,14 @@ defmodule Stix.V21.Schema do
   @type property :: {atom(), :required | :optional, Property.type()}
 
   @callback __properties__() :: [property()]
-  @callback new(Enumerable.t()) :: {:ok, struct()} | {:error, Error.t()}
-  @callback decode(map() | struct()) :: {:ok, struct()} | {:error, Error.t()}
+  @callback decode(term()) :: {:ok, struct()} | {:error, Error.t()}
 
   @doc "Checks the constraints that involve more than one property."
   @callback validate(struct()) :: :ok | {:error, Error.t()}
 
   defmacro __using__(opts) do
+    opts = expand_aliases(opts, __CALLER__)
+
     quote bind_quoted: [opts: opts] do
       alias Stix.V21.Schema
 
@@ -38,8 +39,13 @@ defmodule Stix.V21.Schema do
       @impl true
       def __properties__, do: unquote(Macro.escape(properties))
 
-      @doc "Builds and validates a struct from Elixir values."
-      @impl true
+      @doc """
+      Builds and validates a struct from Elixir values.
+
+      Attribute names are atoms, and `nil` means absent. Nested values are
+      structs, or maps with string keys as in JSON. Custom properties go in
+      `custom`, a map with string keys.
+      """
       @spec new(Enumerable.t()) :: {:ok, t()} | {:error, Stix.Error.t()}
       def new(attributes), do: Schema.new(__MODULE__, attributes)
 
@@ -47,13 +53,17 @@ defmodule Stix.V21.Schema do
       @spec new!(Enumerable.t()) :: t()
       def new!(attributes), do: attributes |> new() |> Stix.Error.unwrap!()
 
-      @doc "Validates decoded JSON (a map with string keys) into a struct."
+      @doc """
+      Validates decoded JSON (a map with string keys) into a struct.
+
+      Also takes a struct, to validate it again after updating it directly.
+      """
       @impl true
-      @spec decode(map() | struct()) :: {:ok, t()} | {:error, Stix.Error.t()}
+      @spec decode(term()) :: {:ok, t()} | {:error, Stix.Error.t()}
       def decode(value), do: Schema.decode(__MODULE__, value)
 
       @doc "Like `decode/1`, but raises `Stix.Error`."
-      @spec decode!(map() | struct()) :: t()
+      @spec decode!(term()) :: t()
       def decode!(value), do: value |> decode() |> Stix.Error.unwrap!()
 
       @doc false
@@ -70,19 +80,26 @@ defmodule Stix.V21.Schema do
 
   # Building is strict about `custom` at every level, while decoding keeps what
   # it is given. The objects of a bundle are exempt: they may be someone else's.
-  @spec new(module(), Enumerable.t()) :: {:ok, struct()} | {:error, Error.t()}
-  def new(module, attributes) do
-    defaults = struct(module)
-    attributes = for {name, value} <- attributes, value != nil, into: %{}, do: {name, value}
+  # `generated` has the values of attributes that are absent.
+  @spec new(module(), Enumerable.t(), map()) :: {:ok, struct()} | {:error, Error.t()}
+  def new(module, attributes, generated \\ %{}) do
+    attributes = Map.new(attributes)
+    present = Map.reject(attributes, fn {_name, value} -> value == nil end)
 
-    with [] <- Map.keys(attributes) -- Map.keys(defaults),
-         {:ok, map} <- defaults |> Map.merge(attributes) |> checked_map(),
+    with :ok <- check_attribute_names(module, attributes),
+         {:ok, map} <- module |> struct(generated) |> struct(present) |> checked_map(),
          {:ok, built} <- module.decode(map),
-         :ok <- check_reserved(built) do
-      {:ok, built}
-    else
-      [name | _] -> Error.new(:unknown_property, [to_string(name)])
-      {:error, error} -> {:error, error}
+         :ok <- check_reserved(built),
+         do: {:ok, built}
+  end
+
+  defp check_attribute_names(module, attributes) do
+    known = [:custom | for({name, _, _} <- module.__properties__(), do: name)]
+
+    case Enum.find(Map.keys(attributes), &(&1 not in known)) do
+      nil -> :ok
+      name when is_atom(name) -> Error.new(:unknown_property, [Atom.to_string(name)])
+      _name -> Error.new({:expected, :atom_keys})
     end
   end
 
@@ -100,10 +117,11 @@ defmodule Stix.V21.Schema do
 
   def decode(module, %{} = map) do
     properties = module.__properties__()
-    custom = Map.drop(map, names(properties))
+    custom = Map.drop(map, for({name, _, _} <- properties, do: Atom.to_string(name)))
 
-    with {:ok, fields} <- cast_properties(properties, map),
-         {:ok, _names} <- custom_names(custom),
+    with :ok <- check_string_keys(map),
+         {:ok, fields} <- cast_properties(properties, map),
+         :ok <- check_custom_names(custom),
          struct = struct!(module, [{:custom, custom} | fields]),
          :ok <- module.validate(struct) do
       {:ok, struct}
@@ -117,23 +135,29 @@ defmodule Stix.V21.Schema do
   def to_map(%_{} = struct) do
     {custom, fields} = struct |> Map.from_struct() |> Map.pop(:custom, %{})
 
-    for {name, value} <- fields, value != nil, into: custom, do: {Atom.to_string(name), value}
+    Map.merge(
+      custom,
+      for({name, value} <- fields, value != nil, into: %{}, do: {Atom.to_string(name), value})
+    )
   end
 
   # Like `to_map/1`, for structs that are about to be validated: what is in
   # `custom` must not replace a property.
   @spec checked_map(struct()) :: {:ok, %{String.t() => term()}} | {:error, Error.t()}
   def checked_map(%_{} = struct) do
-    custom = Map.get(struct, :custom, %{})
-    standard = for name <- Map.keys(struct) -- [:__struct__, :custom], do: Atom.to_string(name)
+    {custom, fields} = struct |> Map.from_struct() |> Map.pop(:custom, %{})
 
-    with true <- is_map(custom) and Enum.all?(Map.keys(custom), &is_binary/1),
-         nil <- Enum.find(standard, &is_map_key(custom, &1)) do
-      {:ok, to_map(struct)}
-    else
-      false -> Error.new({:expected, :map_with_string_keys}, ["custom"])
-      name -> Error.new(:standard_property, ["custom", name])
-    end
+    with :ok <- check_string_keys(custom, ["custom"]),
+         :ok <-
+           check_names(custom, Enum.map(Map.keys(fields), &Atom.to_string/1), :standard_property),
+         do: {:ok, to_map(struct)}
+  end
+
+  @spec check_string_keys(term(), Error.path()) :: :ok | {:error, Error.t()}
+  def check_string_keys(value, path \\ []) do
+    if Property.string_keys?(value),
+      do: :ok,
+      else: Error.new({:expected, :map_with_string_keys}, path)
   end
 
   # `later` must not be earlier than `earlier`, when both are present.
@@ -176,30 +200,36 @@ defmodule Stix.V21.Schema do
           values = Map.fetch!(struct, name),
           do: {Atom.to_string(name), Enum.with_index(values, &{&2, &1})}
 
-    with nil <- Enum.find(reserved(module), &is_map_key(custom, &1)),
-         {:ok, _} <- Property.collect(nested, &collect_reserved/1) do
-      :ok
-    else
-      {:error, error} -> {:error, error}
-      name -> Error.new(:reserved, ["custom", name])
-    end
+    with :ok <- check_names(custom, reserved(module), :reserved),
+         {:ok, _nested} <- Property.collect(nested, &collect_reserved/1),
+         do: :ok
   end
 
   defp collect_reserved(values) do
     Property.collect(values, &with(:ok <- check_reserved(&1), do: {:ok, &1}))
   end
 
-  defp names(properties), do: for({name, _, _} <- properties, do: Atom.to_string(name))
+  defp check_names(custom, forbidden, reason) do
+    case Enum.find(forbidden, &is_map_key(custom, &1)) do
+      nil -> :ok
+      name -> Error.new(reason, ["custom", name])
+    end
+  end
 
-  defp custom_names(custom) do
-    custom
-    |> Enum.map(fn {name, _value} -> {name, name} end)
-    |> Property.collect(fn name ->
-      if Property.name?(name), do: {:ok, name}, else: Error.new({:expected, :property_name})
-    end)
+  defp check_custom_names(custom) do
+    case Enum.find(Map.keys(custom), &(not Property.name?(&1))) do
+      nil -> :ok
+      name -> Error.new({:expected, :property_name}, [name])
+    end
   end
 
   # Compile-time helpers for `__using__/1`.
+
+  # Modules in a property table are only used at run time. Expanding them as if
+  # inside a function avoids a compile-time dependency on each.
+  @spec expand_aliases(Macro.t(), Macro.Env.t()) :: Macro.t()
+  def expand_aliases(opts, env),
+    do: Macro.expand_literals(opts, %{env | function: {:__properties__, 0}})
 
   @spec properties(keyword()) :: [property()]
   def properties(opts) do

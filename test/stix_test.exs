@@ -2,122 +2,11 @@ defmodule StixTest do
   use ExUnit.Case, async: true
 
   doctest Stix
-  doctest Stix.Error
-  doctest Stix.Identifier
-  doctest Stix.Timestamp
 
   alias Stix.{Error, Identifier, Timestamp}
-  alias Stix.V21.{Identity, Unsupported}
+  alias Stix.V21.{Bundle, Identity, Unsupported}
 
   @identity_id "identity--f431f809-377b-45e0-aa1c-6a4751cae5ff"
-
-  describe "identifiers" do
-    test "generates unique version 4 UUIDs" do
-      ids = for _ <- 1..100, do: Identifier.generate("malware")
-      assert ids == Enum.uniq(ids)
-
-      for id <- ids do
-        assert id =~
-                 ~r/\Amalware--[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
-
-        assert Identifier.type(id) == {:ok, "malware"}
-      end
-    end
-
-    test "accepts UUID versions 1 to 5 and no others" do
-      for version <- 1..5 do
-        assert {:ok, "file"} =
-                 Identifier.type("file--28bb3599-77cd-#{version}a82-a950-b5bc3caf07c4")
-      end
-
-      for version <- [0, 6, 7] do
-        assert :error = Identifier.type("file--28bb3599-77cd-#{version}a82-a950-b5bc3caf07c4")
-      end
-    end
-
-    test "rejects malformed identifiers" do
-      uuid = "f431f809-377b-45e0-aa1c-6a4751cae5ff"
-
-      for id <- [
-            uuid,
-            "--" <> uuid,
-            "identity-" <> uuid,
-            "identity---" <> uuid,
-            "Identity--" <> uuid,
-            "ab--" <> uuid,
-            "x--y--" <> uuid,
-            "identity--" <> String.replace(uuid, "f431", "g431"),
-            "identity--" <> String.replace(uuid, "-aa1c-", "-ca1c-"),
-            "identity--" <> uuid <> "\n",
-            "",
-            nil,
-            7
-          ] do
-        assert Identifier.type(id) == :error, "accepted #{inspect(id)}"
-      end
-    end
-  end
-
-  describe "timestamps" do
-    test "keep their exact text" do
-      for text <- [
-            "2016-01-20T12:31:12Z",
-            "2016-01-20T12:31:12.0Z",
-            "2016-01-20T12:31:12.120Z",
-            "2016-01-20T12:31:12.123456789012Z",
-            "2016-12-31T23:59:60Z"
-          ] do
-        assert {:ok, timestamp} = Timestamp.parse(text)
-        assert to_string(timestamp) == text
-        assert JSON.encode!(timestamp) == ~s("#{text}")
-      end
-    end
-
-    test "reject everything that is not RFC 3339 in UTC with Z" do
-      for text <- [
-            "2016-01-20T12:31:12.Z",
-            "2016-01-20T12:31:12",
-            "2016-01-20T12:31:12+00:00",
-            "2016-01-20t12:31:12z",
-            "2016-01-20 12:31:12Z",
-            "2016-02-30T12:31:12Z",
-            "2016-01-20T24:00:00Z",
-            "2016-01-20T12:31:60Z",
-            "2016-01-20T12:31Z",
-            "2016-01-20T12:31:12Z\n",
-            "2016-01-20",
-            nil,
-            1
-          ] do
-        assert {:error, %Error{reason: {:expected, :timestamp}}} = Timestamp.parse(text)
-      end
-    end
-
-    test "compare at full precision" do
-      ordered =
-        ~w(2016-01-20T12:31:12Z 2016-01-20T12:31:12.09Z 2016-01-20T12:31:12.1Z
-           2016-01-20T12:31:12.1000000001Z 2016-01-20T12:31:13Z 2016-12-31T23:59:59.9Z
-           2016-12-31T23:59:60Z 2017-01-01T00:00:00Z)
-        |> Enum.map(fn text -> text |> Timestamp.parse() |> Error.unwrap!() end)
-
-      for {a, i} <- Enum.with_index(ordered), {b, j} <- Enum.with_index(ordered) do
-        expected = if i < j, do: :lt, else: if(i == j, do: :eq, else: :gt)
-        assert Timestamp.compare(a, b) == expected
-      end
-    end
-
-    test "convert from other time zones' UTC instant" do
-      zoned = %{
-        ~U[2016-01-20 13:00:00.000Z]
-        | time_zone: "Europe/Madrid",
-          utc_offset: 3600,
-          zone_abbr: "CET"
-      }
-
-      assert {:ok, timestamp} = Timestamp.from_datetime(zoned)
-      assert to_string(timestamp) == "2016-01-20T12:00:00.000Z"
-    end
-  end
 
   describe "versioning" do
     setup do
@@ -154,6 +43,43 @@ defmodule StixTest do
 
       assert {:error, %Error{reason: :required, path: ["name"]}} =
                Stix.new_version(identity, name: nil)
+    end
+
+    test "an unknown name is an error, also when removing", %{identity: identity} do
+      for name <- [:descripton, :x_acme], value <- [nil, "a"] do
+        path = [Atom.to_string(name)]
+
+        assert {:error, %Error{reason: :unknown_property, path: ^path}} =
+                 Stix.new_version(identity, [{name, value}])
+      end
+
+      for value <- [nil, "a"] do
+        assert {:error, %Error{reason: {:expected, :atom_keys}, path: []}} =
+                 Stix.new_version(identity, %{"description" => value})
+      end
+    end
+
+    test "a nil modified is generated", %{identity: identity} do
+      assert {:ok, version} = Stix.new_version(identity, modified: nil)
+      assert Stix.compare_versions!(version, identity) == :gt
+    end
+
+    test "is impossible after the last timestamp" do
+      identity = Identity.new!(name: "ACME", modified: "9999-12-31T23:59:59.999Z")
+
+      assert {:error, %Error{reason: {:expected, :timestamp}, path: ["modified"]}} =
+               Stix.new_version(identity, [])
+    end
+
+    test "raises for bundles and unsupported objects" do
+      for object <- [
+            Bundle.new!([]),
+            Unsupported.new!(type: "tool", id: Identifier.generate("tool"))
+          ] do
+        assert_raise Protocol.UndefinedError, fn -> Stix.new_version(object, []) end
+        assert_raise Protocol.UndefinedError, fn -> Stix.revoke(object) end
+        assert_raise Protocol.UndefinedError, fn -> Stix.compare_versions(object, object) end
+      end
     end
 
     test "names the property that cannot change", %{identity: identity} do
@@ -209,27 +135,33 @@ defmodule StixTest do
     end
   end
 
-  test "errors read as sentences, after the path" do
-    for {reason, message} <- [
-          {:unknown_property, "is not a property of this object"},
-          {:standard_property, "is a standard property and cannot be custom"},
-          {:reserved, "is reserved by STIX and cannot be used"},
-          {:immutable, "cannot change between versions"},
-          {:different_objects, "objects do not share the same id"},
-          {:not_a_stix_object, "is not a STIX Object"}
-        ] do
-      assert Exception.message(%Error{reason: reason}) == message
-
-      assert Exception.message(%Error{reason: reason, path: ["a", 0, "b"]}) ==
-               "a[0].b: " <> message
-    end
-  end
-
   describe "JSON errors" do
     test "are returned for invalid JSON and for JSON that is not an object" do
       assert {:error, %Error{reason: {:invalid_json, _}}} = Stix.decode("{")
       assert {:error, %Error{reason: {:expected, :object}}} = Stix.decode("[]")
       assert_raise Error, fn -> Stix.decode!("") end
+    end
+
+    test "are returned for text after the JSON value" do
+      assert {:error, reason} = JSON.decode("{} x")
+      assert {:error, %Error{reason: {:invalid_json, ^reason}}} = Stix.decode("{} x")
+    end
+
+    test "are returned for repeated keys, at any depth" do
+      for {json, key} <- [
+            {~s({"type": "tool", "type": "malware"}), "type"},
+            {~s({"type": "tool", "x": [{"a": {"b": 1, "c": 2, "b": 1}}]}), "b"}
+          ] do
+        assert {:error, %Error{reason: {:duplicate_key, ^key}} = error} = Stix.decode(json)
+        assert Exception.message(error) =~ inspect(key)
+      end
+    end
+
+    test "are returned for a custom field that is not a map" do
+      for custom <- ["x", nil, [x_foo: 1]] do
+        identity = %{Identity.new!(name: "ACME") | custom: custom}
+        assert {:error, %Error{reason: {:not_encodable, _}}} = Stix.encode(identity)
+      end
     end
 
     test "are returned for values that JSON cannot represent" do

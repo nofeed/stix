@@ -5,6 +5,9 @@ defmodule Stix.V21.Unsupported do
   Only `type` and `id` are checked. Every other property is kept unchanged in
   `custom`, so bundles that contain such objects are read and written without loss.
 
+  Later versions will model more types. Those objects then get their own struct
+  instead of this one.
+
       iex> json = ~s({"type":"tool","id":"tool--8e2e2d2b-17d4-4cbf-938f-98ee46b3cd3f","name":"VNC"})
       iex> {:ok, object} = Stix.decode(json)
       iex> {object.__struct__, object.type, object.custom}
@@ -14,23 +17,30 @@ defmodule Stix.V21.Unsupported do
   use Stix.V21.Schema, required: [type: :string, id: {:identifier, {:except, []}}]
 
   alias Stix.{Error, Identifier}
+  alias Stix.V21
   alias Stix.V21.Schema
 
+  # `Stix.V21` knows which types have their own module.
   @impl true
-  def decode(%_{} = struct) do
-    with {:ok, map} <- Schema.checked_map(struct), do: decode(map)
+  def decode(value) do
+    case V21.decode(value) do
+      {:ok, %__MODULE__{} = object} -> {:ok, object}
+      {:ok, _object} -> Error.new({:expected, :unsupported_type}, ["type"])
+      {:error, error} -> {:error, error}
+    end
   end
 
-  def decode(%{} = map) do
+  @doc false
+  @spec from_map(term()) :: {:ok, t()} | {:error, Error.t()}
+  def from_map(%{} = map) do
     {known, custom} = Map.split(map, ["type", "id"])
 
-    with {:ok, object} <- Schema.decode(__MODULE__, known),
-         object = %{object | custom: custom},
-         {:ok, _map} <- Schema.checked_map(object),
-         do: {:ok, object}
+    with :ok <- Schema.check_string_keys(map),
+         {:ok, object} <- Schema.decode(__MODULE__, known),
+         do: {:ok, %{object | custom: custom}}
   end
 
-  def decode(value), do: Schema.decode(__MODULE__, value)
+  def from_map(value), do: Schema.decode(__MODULE__, value)
 
   @impl true
   def validate(%__MODULE__{type: type, id: id}) do

@@ -10,6 +10,18 @@ but not validated.
 
 Requires Elixir 1.20 or later. It has no runtime dependencies.
 
+## Installation
+
+Add `stix` to the dependencies in `mix.exs`:
+
+```elixir
+def deps do
+  [
+    {:stix, "~> 0.1.0"}
+  ]
+end
+```
+
 ## Usage
 
 ```elixir
@@ -42,6 +54,7 @@ Errors say what is wrong and where:
 {:error, error} = Malware.new(is_family: true)
 error.reason  #=> :required
 error.path    #=> ["name"]
+Exception.message(error)  #=> "name: is required"
 ```
 
 Objects are versioned as the specification describes:
@@ -52,13 +65,15 @@ Objects are versioned as the specification describes:
 {:ok, revoked} = Stix.revoke(renamed)
 ```
 
-`new/1`, `decode/1` and `Stix.new_version/2` validate. Updating a struct directly does not.
+`new/1`, `decode/1` and `Stix.new_version/2` validate. Updating a struct directly does not;
+pass it to `Stix.V21.decode/1` to validate it again.
 
 Decoding is lenient and building is strict. Custom properties are kept in the `custom` field, a
 map with string keys; building fails if it has standard or reserved names, also in nested values.
 Objects put in a bundle may keep reserved names, so received objects can be republished. Values
 outside the open vocabularies are valid. `Stix.V21.Vocabulary.non_suggested/1` lists those
-values, and the reserved names that decoding kept.
+values, and the reserved names that decoding kept. Any other violation of the specification is
+an error, also when decoding, and one invalid object makes its whole bundle invalid.
 
 [SPEC_NOTES.md](SPEC_NOTES.md) lists how ambiguous parts of the specification are handled.
 
@@ -66,6 +81,9 @@ values, and the reserved names that decoding kept.
 
 The library follows semantic versioning and stays on 0.x until it covers the whole
 specification. This is separate from the STIX version: every object has `spec_version: "2.1"`.
+
+Types that are not modelled yet are `Stix.V21.Unsupported` structs. When a later 0.x version
+models one, its objects get their own struct, so code that matches on `Unsupported` has to change.
 
 ## Roadmap
 
@@ -79,10 +97,10 @@ TAXII is out of scope.
 
 ## Development
 
-[devenv](https://devenv.sh) provides Elixir and Erlang. `devenv shell` enters the environment
-(or use direnv), `mix deps.get` fetches
-dependencies, and `devenv test` runs every check, as CI does. Each check is also a command:
-`check-format`, `check-credo`, `check-dialyzer`, `check-tests`, `check-docs` and `check-output`.
+[devenv](https://devenv.sh) provides Elixir and Erlang. `devenv shell` enters the environment (or
+use direnv), `mix deps.get` fetches dependencies, and `devenv test` runs every check, as CI does.
+Each check is also a command: `check-format`, `check-credo`, `check-dialyzer`, `check-tests`,
+`check-docs` and `check-output`.
 
 ## License
 

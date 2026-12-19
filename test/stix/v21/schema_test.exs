@@ -1,28 +1,10 @@
-defmodule Stix.V21.ObjectTest do
+defmodule Stix.V21.SchemaTest do
   use ExUnit.Case, async: true
 
-  alias Stix.Error
+  alias Stix.{Error, Gadget}
   alias Stix.V21.KillChainPhase
 
-  # Defined while the test runs: a new type needs only its module to get
-  # validation, encoding and versioning.
-  test "a new object type only needs its own module" do
-    defmodule Gadget do
-      use Stix.V21.Object,
-        type: "x-acme-gadget",
-        required: [
-          size: {:integer, 1..10},
-          target_ref: {:identifier, {:except, ["file"]}}
-        ],
-        optional: [
-          seen: :timestamp,
-          active: :boolean,
-          kind: {:open_vocab, "malware-type-ov"},
-          phases: {:list, {:struct, Stix.V21.KillChainPhase}},
-          hashes: :hashes
-        ]
-    end
-
+  test "a new object type gets validation, encoding and versioning from its module" do
     ref = Stix.Identifier.generate("tool")
     phase = KillChainPhase.new!(kill_chain_name: "foo", phase_name: "bar")
 
