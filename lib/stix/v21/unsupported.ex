@@ -24,7 +24,10 @@ defmodule Stix.V21.Unsupported do
   def decode(%{} = map) do
     {known, custom} = Map.split(map, ["type", "id"])
 
-    with {:ok, object} <- Schema.decode(__MODULE__, known), do: {:ok, %{object | custom: custom}}
+    with {:ok, object} <- Schema.decode(__MODULE__, known),
+         object = %{object | custom: custom},
+         {:ok, _map} <- Schema.checked_map(object),
+         do: {:ok, object}
   end
 
   def decode(value), do: Schema.decode(__MODULE__, value)

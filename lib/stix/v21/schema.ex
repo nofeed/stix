@@ -125,7 +125,7 @@ defmodule Stix.V21.Schema do
   @spec checked_map(struct()) :: {:ok, %{String.t() => term()}} | {:error, Error.t()}
   def checked_map(%_{} = struct) do
     custom = Map.get(struct, :custom, %{})
-    standard = for name <- Map.keys(struct) -- [:custom], do: Atom.to_string(name)
+    standard = for name <- Map.keys(struct) -- [:__struct__, :custom], do: Atom.to_string(name)
 
     with true <- is_map(custom) and Enum.all?(Map.keys(custom), &is_binary/1),
          nil <- Enum.find(standard, &is_map_key(custom, &1)) do

@@ -270,6 +270,40 @@ defmodule Stix.V21.ObjectsTest do
       end
     end
 
+    test "a bundle's own custom properties are checked" do
+      for {custom, reason, path} <- [
+            {%{"objects" => []}, :standard_property, ["custom", "objects"]},
+            {%{x_foo: 1}, {:expected, :map_with_string_keys}, ["custom"]},
+            {"x", {:expected, :map_with_string_keys}, ["custom"]}
+          ] do
+        assert Bundle.new(custom: custom) == {:error, %Error{reason: reason, path: path}}
+      end
+    end
+
+    test "unsupported objects keep any JSON name, and only those" do
+      tool = %{"type" => "tool", "id" => "tool--#{@uuid}"}
+      json = Map.merge(tool, %{"__struct__" => "x", "custom" => 1})
+
+      assert {:ok, object} = V21.decode(json)
+      assert {:ok, bundle} = Bundle.new(objects: [object])
+      assert round_trip(bundle)["objects"] == [json]
+
+      assert Bundle.new(objects: [Map.put(tool, :id, "duplicate")]) ==
+               {:error,
+                %Error{
+                  reason: {:expected, :map_with_string_keys},
+                  path: ["objects", 0, "custom"]
+                }}
+    end
+
+    test "nil means no custom properties" do
+      identity = Identity.new!(name: "A", custom: %{"x_foo" => 1})
+
+      assert {:ok, %{custom: custom}} = Stix.new_version(identity, custom: nil)
+      assert custom == %{}
+      assert {:ok, %{custom: ^custom}} = Stix.revoke(%{identity | custom: nil})
+    end
+
     test "defanged is allowed on unsupported objects, which include cyber-observables" do
       file = [type: "file", id: "file--#{@uuid}", custom: %{"defanged" => true}]
       assert {:ok, object} = Unsupported.new(file)
