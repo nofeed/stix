@@ -20,13 +20,18 @@ defmodule Stix.V21.Unsupported do
   alias Stix.V21
   alias Stix.V21.Schema
 
-  # `Stix.V21` knows which types have their own module.
   @impl true
+  def decode(%_{} = struct) do
+    with {:ok, map} <- Schema.checked_map(struct), do: decode(map)
+  end
+
   def decode(value) do
-    case V21.decode(value) do
-      {:ok, %__MODULE__{} = object} -> {:ok, object}
-      {:ok, _object} -> Error.new({:expected, :unsupported_type}, ["type"])
-      {:error, error} -> {:error, error}
+    with {:ok, object} <- from_map(value) do
+      # `Stix.V21` knows which types have their own module.
+      case V21.decode(%{"type" => object.type, "id" => object.id}) do
+        {:ok, %__MODULE__{}} -> {:ok, object}
+        _other -> Error.new({:expected, :unsupported_type}, ["type"])
+      end
     end
   end
 

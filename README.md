@@ -72,10 +72,11 @@ Decoding is lenient and building is strict. Custom properties are kept in the `c
 map with string keys; building fails if it has standard or reserved names, also in nested values.
 Objects put in a bundle may keep reserved names, so received objects can be republished. Values
 outside the open vocabularies are valid. `Stix.V21.Vocabulary.non_suggested/1` lists those
-values, and the reserved names that decoding kept. Any other violation of the specification is
+values, and the reserved names that decoding kept. Any other violation that the library checks is
 an error, also when decoding, and one invalid object makes its whole bundle invalid.
 
-[SPEC_NOTES.md](SPEC_NOTES.md) lists how ambiguous parts of the specification are handled.
+[SPEC_NOTES.md](SPEC_NOTES.md) lists how ambiguous parts of the specification are handled, and
+what is not checked.
 
 ## Versions
 
