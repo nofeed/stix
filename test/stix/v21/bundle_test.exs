@@ -1,7 +1,7 @@
 defmodule Stix.V21.BundleTest do
   use ExUnit.Case, async: true
 
-  import Stix.Examples, only: [assert_error: 3, minimal: 1, round_trip: 1]
+  import Stix.Examples, only: [assert_error: 3, minimal: 1, objects: 0, round_trip: 1]
 
   doctest Stix.V21
   doctest Stix.V21.Bundle
@@ -57,6 +57,24 @@ defmodule Stix.V21.BundleTest do
       {:expected, {:identifier, {:only, ["x-acme-thing"]}}},
       ["id"]
     )
+  end
+
+  test "no type with its own module decodes as unsupported" do
+    {:ok, modules} = :application.get_key(:stix, :modules)
+
+    types =
+      for module <- modules,
+          Code.ensure_loaded?(module) and function_exported?(module, :__properties__, 0),
+          {:type, :required, {:const, type}} <- module.__properties__(),
+          module != Stix.Gadget,
+          do: type
+
+    assert Enum.sort(types) == Enum.sort(["bundle" | for({type, _, _} <- objects(), do: type)])
+
+    for type <- types do
+      json = %{"type" => type, "id" => "#{type}--#{@uuid}"}
+      refute match?({:ok, %Unsupported{}}, V21.decode(json))
+    end
   end
 
   test "unsupported objects cannot have a type with its own module" do

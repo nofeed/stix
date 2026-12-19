@@ -14,8 +14,8 @@ defmodule Stix.V21.Vocabulary do
 
   | Vocabulary | Used by |
   |---|---|
-  | `attack-motivation-ov` | threat actor: `primary_motivation`, `secondary_motivations`, `personal_motivations` |
-  | `attack-resource-level-ov` | threat actor: `resource_level` |
+  | `attack-motivation-ov` | intrusion set, threat actor: `primary_motivation`, `secondary_motivations`; threat actor: `personal_motivations` |
+  | `attack-resource-level-ov` | intrusion set, threat actor: `resource_level` |
   | `hash-algorithm-ov` | external reference: names in `hashes` |
   | `identity-class-ov` | identity: `identity_class` |
   | `implementation-language-ov` | malware: `implementation_languages` |
@@ -25,9 +25,11 @@ defmodule Stix.V21.Vocabulary do
   | `malware-type-ov` | malware: `malware_types` |
   | `pattern-type-ov` | indicator: `pattern_type` |
   | `processor-architecture-ov` | malware: `architecture_execution_envs` |
+  | `report-type-ov` | report: `report_types` |
   | `threat-actor-role-ov` | threat actor: `roles` |
   | `threat-actor-sophistication-ov` | threat actor: `sophistication` |
   | `threat-actor-type-ov` | threat actor: `threat_actor_types` |
+  | `tool-type-ov` | tool: `tool_types` |
 
       iex> Stix.V21.Vocabulary.values("pattern-type-ov")
       ["stix", "pcre", "sigma", "snort", "suricata", "yara"]
@@ -119,6 +121,13 @@ defmodule Stix.V21.Vocabulary do
     )
   end
 
+  def values("report-type-ov") do
+    ~w(
+      attack-pattern campaign identity incident indicator intrusion-set malware observed-data
+      threat-actor threat-report tool vulnerability
+    )
+  end
+
   def values("threat-actor-role-ov") do
     ~w(
       agent director independent infrastructure-architect infrastructure-operator
@@ -136,6 +145,13 @@ defmodule Stix.V21.Vocabulary do
     ~w(
       activist competitor crime-syndicate criminal hacker insider-accidental
       insider-disgruntled nation-state private-sector sensationalist spy terrorist unknown
+    )
+  end
+
+  def values("tool-type-ov") do
+    ~w(
+      denial-of-service exploitation information-gathering network-capture
+      credential-exploitation remote-access vulnerability-scanning unknown
     )
   end
 

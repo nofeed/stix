@@ -6,12 +6,17 @@ defmodule Stix.V21.RoundTripTest do
 
   for module <- [
         V21.AttackPattern,
+        V21.Campaign,
         V21.Identity,
         V21.Indicator,
+        V21.IntrusionSet,
         V21.Malware,
         V21.Relationship,
+        V21.Report,
         V21.Sighting,
-        V21.ThreatActor
+        V21.ThreatActor,
+        V21.Tool,
+        V21.Vulnerability
       ] do
     property "#{inspect(module)} round-trips through JSON" do
       check all json <- Generators.json_object(unquote(module)) do

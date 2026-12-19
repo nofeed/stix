@@ -25,6 +25,8 @@ not be empty (section 2.12).
 | 3.6 | New versions | `modified` is the current time, or 1 ms after the previous value if the clock has not passed it. `type`, `spec_version`, `id`, `created` and `created_by_ref` cannot change; repeating the same value is accepted, in any form. |
 | 4.1 | CAPEC ids | On attack patterns, references with source name `capec` need an id like `CAPEC-163`. A CAPEC id under another source name is accepted, although the text says the source name MUST be `capec`. |
 | 4.11 | Malware `is_family` | Required, as in the schemas, although the text says optional. |
+| 4.16 | Report `object_refs` | Any type is accepted except `bundle`, which is not a STIX Object. |
+| 4.19 | CVE ids | On vulnerabilities, references with source name `cve` need an id like `CVE-2014-0160`. As with CAPEC, a CVE id under another source name is accepted. |
 | 5.1, 5.2 | Reference targets | References to relationship, sighting, bundle and meta objects are rejected; for `sighting_of_ref`, cyber-observables too. Custom types are accepted, because their category cannot be known from the name. |
 | 5.2 | Sighting `summary` | A boolean, as in the schemas, although the text says string. Its default is `false`; an absent value is `nil`. |
 | 7.2.3 | Granular markings | Only the syntax of selectors is checked, not whether they match content. |

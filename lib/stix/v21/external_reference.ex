@@ -6,13 +6,28 @@ defmodule Stix.V21.ExternalReference do
       "CAPEC-163"
   """
 
+  alias Stix.Error
+
   use Stix.V21.Schema,
     required: [source_name: :string],
     optional: [description: :string, url: :url, hashes: :hashes, external_id: :string]
 
   @impl true
   def validate(%__MODULE__{description: nil, url: nil, external_id: nil}),
-    do: Stix.Error.new({:any_of, ["description", "url", "external_id"]})
+    do: Error.new({:any_of, ["description", "url", "external_id"]})
 
   def validate(%__MODULE__{}), do: :ok
+
+  @doc false
+  # Every reference with the given source name needs an id in that source's format.
+  @spec check_ids([t()] | nil, String.t(), Regex.t(), Error.expected()) ::
+          :ok | {:error, Error.t()}
+  def check_ids(references, source, format, expected) do
+    invalid? = &(&1.source_name == source and not ((&1.external_id || "") =~ format))
+
+    case Enum.find_index(references || [], invalid?) do
+      nil -> :ok
+      index -> Error.new({:expected, expected}, ["external_references", index, "external_id"])
+    end
+  end
 end

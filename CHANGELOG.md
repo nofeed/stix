@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Breaking
+
+These types no longer decode to `Stix.V21.Unsupported`, but to their own struct, and are fully
+validated: `campaign`, `intrusion-set`, `report`, `tool` and `vulnerability`.
+
+### Added
+
+- Campaign, intrusion set, report, tool and vulnerability objects, and the vocabularies
+  `report-type-ov` and `tool-type-ov`.
+
 ### Changed
 
 - Building with a malformed custom property name reports it at `["custom", name]`, like the other

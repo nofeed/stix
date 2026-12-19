@@ -74,7 +74,7 @@ defmodule StixTest do
     test "raises for bundles and unsupported objects" do
       for object <- [
             Bundle.new!([]),
-            Unsupported.new!(type: "tool", id: Identifier.generate("tool"))
+            Unsupported.new!(type: "note", id: Identifier.generate("note"))
           ] do
         assert_raise Protocol.UndefinedError, fn -> Stix.new_version(object, []) end
         assert_raise Protocol.UndefinedError, fn -> Stix.revoke(object) end
@@ -126,7 +126,7 @@ defmodule StixTest do
 
     test "only versions of one object can be compared", %{identity: identity} do
       other = Identity.new!(name: "Other")
-      unsupported = Unsupported.new!(type: "tool", id: Identifier.generate("tool"))
+      unsupported = Unsupported.new!(type: "note", id: Identifier.generate("note"))
       assert {:ok, :eq} = Stix.compare_versions(identity, identity)
       assert {:error, %Error{reason: :different_objects}} = Stix.compare_versions(identity, other)
 

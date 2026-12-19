@@ -4,12 +4,17 @@ defmodule Stix.V21.ObjectsTest do
   import Stix.Examples, only: [assert_error: 3, minimal: 1, objects: 0, round_trip: 1]
 
   doctest Stix.V21.AttackPattern
+  doctest Stix.V21.Campaign
   doctest Stix.V21.Identity
   doctest Stix.V21.Indicator
+  doctest Stix.V21.IntrusionSet
   doctest Stix.V21.Malware
   doctest Stix.V21.Relationship
+  doctest Stix.V21.Report
   doctest Stix.V21.Sighting
   doctest Stix.V21.ThreatActor
+  doctest Stix.V21.Tool
+  doctest Stix.V21.Vulnerability
 
   alias Stix.{Error, V21}
 
@@ -43,7 +48,7 @@ defmodule Stix.V21.ObjectsTest do
 
         for {name, invalid} <- [
               {"spec_version", "2.0"},
-              {"id", "tool--#{@uuid}"},
+              {"id", "note--#{@uuid}"},
               {"created", "2016-01-01T00:00:00.00Z"},
               {"modified", "2016-01-01T00:00:00Z"},
               {"created_by_ref", "tool--#{@uuid}"},
@@ -95,6 +100,16 @@ defmodule Stix.V21.ObjectsTest do
                  version |> Stix.revoke!() |> Stix.new_version([])
       end
 
+      test "keeps reserved names when decoding, and rejects them when building" do
+        for name <- ~w(defanged severity username phone_number action) do
+          assert {:ok, object} = V21.decode(Map.put(minimal(unquote(type)), name, true))
+          assert V21.Vocabulary.non_suggested(object) == [{["custom", name], name}]
+
+          assert unquote(module).new(Map.from_struct(object)) ==
+                   {:error, %Error{reason: :reserved, path: ["custom", name]}}
+        end
+      end
+
       test "keeps custom properties unchanged" do
         custom = %{"x_acme_score" => %{"a" => [1, nil, 2.5]}, "rank" => nil}
         json = Map.merge(minimal(unquote(type)), custom)
@@ -125,7 +140,7 @@ defmodule Stix.V21.ObjectsTest do
     end
 
     test "last_seen is not earlier than first_seen" do
-      for type <- ["malware", "sighting", "threat-actor"] do
+      for type <- ["campaign", "intrusion-set", "malware", "sighting", "threat-actor"] do
         json = Map.put(minimal(type), "first_seen", "2016-01-02T00:00:00Z")
         assert {:ok, _} = V21.decode(Map.put(json, "last_seen", "2016-01-02T00:00:00Z"))
         earlier = Map.put(json, "last_seen", "2016-01-01T00:00:00Z")
@@ -187,6 +202,66 @@ defmodule Stix.V21.ObjectsTest do
 
       assert {:ok, %{summary: false}} = V21.decode(Map.put(json, "summary", false))
       assert_error(Map.put(json, "summary", "false"), {:expected, :boolean}, ["summary"])
+    end
+
+    test "have the properties that the specification lists" do
+      common =
+        ~w(type spec_version id created_by_ref created modified revoked labels confidence lang
+           external_references object_marking_refs granular_markings extensions)
+
+      for {type, specific} <- [
+            {"campaign", ~w(name description aliases first_seen last_seen objective)},
+            {"intrusion-set",
+             ~w(name description aliases first_seen last_seen goals resource_level
+                primary_motivation secondary_motivations)},
+            {"report", ~w(name description report_types published object_refs)},
+            {"tool", ~w(name description tool_types aliases kill_chain_phases tool_version)},
+            {"vulnerability", ~w(name description)}
+          ] do
+        %module{} = V21.decode!(minimal(type))
+        names = for {name, _, _} <- module.__properties__(), do: Atom.to_string(name)
+        assert Enum.sort(names) == Enum.sort(common ++ specific)
+      end
+    end
+
+    test "tool: tool_version is not a vocabulary" do
+      tool = V21.decode!(Map.put(minimal("tool"), "tool_version", "1.0"))
+      assert V21.Vocabulary.non_suggested(tool) == []
+    end
+
+    test "report: object_refs can have any type but bundle" do
+      refs = for type <- ~w(file marking-definition sighting x-acme), do: "#{type}--#{@uuid}"
+      json = Map.put(minimal("report"), "object_refs", refs)
+      assert {:ok, %{object_refs: ^refs}} = V21.decode(json)
+
+      assert {:error, %Error{path: ["object_refs", 0]}} =
+               V21.decode(Map.put(json, "object_refs", ["bundle--#{@uuid}"]))
+
+      assert_error(Map.put(json, "object_refs", []), :empty, ["object_refs"])
+    end
+
+    test "vulnerability: CVE references" do
+      for {source, id, valid?} <- [
+            {"cve", "CVE-2014-0160", true},
+            {"cve", "CVE-2021-1234567", true},
+            {"cve", "2014-0160", false},
+            {"cve", "CVE-2014-160", false},
+            {"cve", "cve-2014-0160", false},
+            {"cve", "xCVE-2014-0160", false},
+            {"cve", "CVE-2014-0160x", false},
+            {"cve", nil, false},
+            {"other", "2014-0160", true}
+          ] do
+        reference = %{"source_name" => source, "description" => "a", "external_id" => id}
+        valid = %{"source_name" => "cve", "external_id" => "CVE-2014-0160"}
+        references = [valid, Map.reject(reference, fn {_name, value} -> value == nil end)]
+        json = Map.put(minimal("vulnerability"), "external_references", references)
+
+        if valid?,
+          do: assert({:ok, _} = V21.decode(json)),
+          else:
+            assert_error(json, {:expected, :cve_id}, ["external_references", 1, "external_id"])
+      end
     end
 
     test "attack-pattern: CAPEC references" do

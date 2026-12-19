@@ -8,12 +8,17 @@ defmodule Stix.Examples do
 
   alias Stix.V21.{
     AttackPattern,
+    Campaign,
     Identity,
     Indicator,
+    IntrusionSet,
     Malware,
     Relationship,
+    Report,
     Sighting,
-    ThreatActor
+    ThreatActor,
+    Tool,
+    Vulnerability
   }
 
   @uuid "8e2e2d2b-17d4-4cbf-938f-98ee46b3cd3f"
@@ -22,6 +27,7 @@ defmodule Stix.Examples do
   # written from the property tables of the specification.
   @objects [
     {"attack-pattern", AttackPattern, %{"name" => "Spear Phishing"}},
+    {"campaign", Campaign, %{"name" => "Glass Gazelle"}},
     {"identity", Identity, %{"name" => "ACME"}},
     {"indicator", Indicator,
      %{
@@ -29,6 +35,7 @@ defmodule Stix.Examples do
        "pattern_type" => "stix",
        "valid_from" => "2016-01-01T00:00:00Z"
      }},
+    {"intrusion-set", IntrusionSet, %{"name" => "Bobcat Breakin"}},
     {"malware", Malware, %{"is_family" => false}},
     {"relationship", Relationship,
      %{
@@ -36,8 +43,16 @@ defmodule Stix.Examples do
        "source_ref" => "malware--#{@uuid}",
        "target_ref" => "ipv4-addr--28bb3599-77cd-5a82-a950-b5bc3caf07c4"
      }},
+    {"report", Report,
+     %{
+       "name" => "Black Vine",
+       "published" => "2016-01-20T17:00:00Z",
+       "object_refs" => ["campaign--#{@uuid}"]
+     }},
     {"sighting", Sighting, %{"sighting_of_ref" => "indicator--#{@uuid}"}},
-    {"threat-actor", ThreatActor, %{"name" => "Evil Org"}}
+    {"threat-actor", ThreatActor, %{"name" => "Evil Org"}},
+    {"tool", Tool, %{"name" => "VNC"}},
+    {"vulnerability", Vulnerability, %{"name" => "Heartbleed"}}
   ]
 
   @spec objects() :: [{String.t(), module(), map()}]

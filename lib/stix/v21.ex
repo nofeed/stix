@@ -10,26 +10,36 @@ defmodule Stix.V21 do
   alias Stix.V21.{
     AttackPattern,
     Bundle,
+    Campaign,
     Identity,
     Indicator,
+    IntrusionSet,
     Malware,
     Relationship,
+    Report,
     Schema,
     Sighting,
     ThreatActor,
-    Unsupported
+    Tool,
+    Unsupported,
+    Vulnerability
   }
 
   @type t ::
           AttackPattern.t()
           | Bundle.t()
+          | Campaign.t()
           | Identity.t()
           | Indicator.t()
+          | IntrusionSet.t()
           | Malware.t()
           | Relationship.t()
+          | Report.t()
           | Sighting.t()
           | ThreatActor.t()
+          | Tool.t()
           | Unsupported.t()
+          | Vulnerability.t()
 
   @doc """
   Validates decoded JSON into the struct for its type.
@@ -48,12 +58,17 @@ defmodule Stix.V21 do
 
   def decode(%{"type" => "attack-pattern"} = map), do: AttackPattern.decode(map)
   def decode(%{"type" => "bundle"} = map), do: Bundle.decode(map)
+  def decode(%{"type" => "campaign"} = map), do: Campaign.decode(map)
   def decode(%{"type" => "identity"} = map), do: Identity.decode(map)
   def decode(%{"type" => "indicator"} = map), do: Indicator.decode(map)
+  def decode(%{"type" => "intrusion-set"} = map), do: IntrusionSet.decode(map)
   def decode(%{"type" => "malware"} = map), do: Malware.decode(map)
   def decode(%{"type" => "relationship"} = map), do: Relationship.decode(map)
+  def decode(%{"type" => "report"} = map), do: Report.decode(map)
   def decode(%{"type" => "sighting"} = map), do: Sighting.decode(map)
   def decode(%{"type" => "threat-actor"} = map), do: ThreatActor.decode(map)
+  def decode(%{"type" => "tool"} = map), do: Tool.decode(map)
+  def decode(%{"type" => "vulnerability"} = map), do: Vulnerability.decode(map)
   def decode(value), do: Unsupported.from_map(value)
 
   @doc "Like `decode/1`, but raises `Stix.Error`."

@@ -8,10 +8,10 @@ defmodule Stix.V21.Unsupported do
   Later versions will model more types. Those objects then get their own struct
   instead of this one.
 
-      iex> json = ~s({"type":"tool","id":"tool--8e2e2d2b-17d4-4cbf-938f-98ee46b3cd3f","name":"VNC"})
+      iex> json = ~s({"type":"note","id":"note--8e2e2d2b-17d4-4cbf-938f-98ee46b3cd3f","content":"Hi"})
       iex> {:ok, object} = Stix.decode(json)
       iex> {object.__struct__, object.type, object.custom}
-      {Stix.V21.Unsupported, "tool", %{"name" => "VNC"}}
+      {Stix.V21.Unsupported, "note", %{"content" => "Hi"}}
   """
 
   use Stix.V21.Schema, required: [type: :string, id: {:identifier, {:except, []}}]

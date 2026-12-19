@@ -22,6 +22,7 @@ defmodule Stix.Error do
           :atom_keys
           | :boolean
           | :capec_id
+          | :cve_id
           | :extension_key
           | :hash
           | :hash_name
@@ -109,6 +110,8 @@ defmodule Stix.Error do
   defp expectation(:atom_keys), do: "attribute names to be atoms"
   defp expectation(:boolean), do: "a boolean"
   defp expectation(:capec_id), do: "an id like CAPEC-163"
+
+  defp expectation(:cve_id), do: "an id like CVE-2014-0160"
 
   defp expectation(:extension_key),
     do: "an extension-definition identifier or a name ending in -ext"
