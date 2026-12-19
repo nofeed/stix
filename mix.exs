@@ -1,6 +1,8 @@
 defmodule Stix.MixProject do
   use Mix.Project
 
+  @source_url "https://github.com/nofeed/stix"
+
   def project do
     [
       app: :stix,
@@ -13,6 +15,7 @@ defmodule Stix.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
       package: package(),
+      source_url: @source_url,
       docs: [main: "readme", extras: ["README.md", "SPEC_NOTES.md", "CHANGELOG.md", "LICENSE"]],
       dialyzer: [plt_local_path: "priv/plts"]
     ]
@@ -27,7 +30,7 @@ defmodule Stix.MixProject do
   defp package do
     [
       licenses: ["Apache-2.0"],
-      links: %{},
+      links: %{"GitHub" => @source_url},
       files: ~w(lib .formatter.exs mix.exs README.md SPEC_NOTES.md CHANGELOG.md LICENSE)
     ]
   end
