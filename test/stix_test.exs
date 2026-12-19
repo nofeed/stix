@@ -147,6 +147,19 @@ defmodule StixTest do
       assert {:error, %Error{reason: {:invalid_json, ^reason}}} = Stix.decode("{} x")
     end
 
+    test "are returned for text that partial decoding cannot read" do
+      bundle = ~s({"type": "bundle", "id": "bundle--8e2e2d2b-17d4-4cbf-938f-98ee46b3cd3f", )
+
+      for {json, reason} <- [
+            {bundle <> ~s("objects": [{"name": "A", "name": "B"}]}), {:duplicate_key, "name"}},
+            {~s({"type": "identity"}), {:expected, {:const, "bundle"}}}
+          ] do
+        assert {:error, %Error{reason: ^reason}} = Stix.decode(json, mode: :partial)
+      end
+
+      assert {:error, %Error{reason: {:invalid_json, _}}} = Stix.decode("{", mode: :partial)
+    end
+
     test "are returned for repeated keys, at any depth" do
       for {json, key} <- [
             {~s({"type": "tool", "type": "malware"}), "type"},

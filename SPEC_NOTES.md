@@ -12,7 +12,7 @@ not be empty (section 2.12).
 
 | Section | Topic | What the library does |
 |---|---|---|
-| 2.3 | Repeated JSON keys | An error, in any JSON object. |
+| 2.3 | Repeated JSON keys | An error, in any JSON object that `Stix.decode/1` and `Stix.decode/2` read. Functions that take decoded JSON, such as `Stix.V21.Bundle.decode/2`, cannot see them. |
 | 2.5 | URLs | Must be valid under RFC 3986 and have a scheme. IPv6 zone identifiers and the `v1.` address form are not supported. |
 | 2.5, 2.7 | Hash names | Custom names are accepted if they are 3-250 ASCII letters, digits, `-` or `_`, although section 2.5 says the names MUST come from `hash-algorithm-ov`. MD5 and SHA values must be hexadecimal of the right length. |
 | 2.9 | UUID version | Generates version 4. Accepts versions 1 to 5. |
@@ -32,4 +32,4 @@ not be empty (section 2.12).
 | 7.2.1 | Marking definitions | `modified`, `revoked`, `labels`, `confidence`, `lang` and `defanged` do not apply to them, so they are treated as reserved names. There are no new versions. A `definition_type` other than `statement` and `tlp` is accepted, with any non-empty `definition`; `Stix.V21.Vocabulary.non_suggested/1` lists it. A marking definition cannot refer to itself. |
 | 7.2.1 | TLP | Only the published markings are accepted, also when decoding, because other instances MUST NOT be used: TLP 1.0 from section 7.2.1.4, and TLP 2.0 from [cti-stix-common-objects](https://github.com/oasis-open/cti-stix-common-objects), commit `248eaa31`. Every standard property must be as published, and no other may be present, so a marking cannot contradict itself. Custom properties may be added. Identifiers are compared exactly as written, so a published id in upper case is not recognised as TLP. |
 | 7.2.3 | Granular markings | Selectors that match no content of the object are an error, also when decoding. They use the names in the JSON, so custom properties are selected directly, without `custom`. Indexes have at most nine digits. Granular markings are also validated on types that are not modelled yet, but reserved names inside those are neither rejected nor listed. |
-| 8 | Bundles | A bundle cannot contain a bundle. Object types that are not modelled yet are kept unchanged; only their `type`, `id` and `granular_markings` are checked. |
+| 8 | Bundles | A bundle cannot contain a bundle. Object types that are not modelled yet are kept unchanged; only their `type`, `id` and `granular_markings` are checked. The `:partial` mode of `Stix.decode/2` and `Stix.V21.Bundle.decode/2` leaves out invalid objects and reports them; `objects` is absent if none is left, because lists cannot be empty. |

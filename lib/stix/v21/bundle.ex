@@ -8,6 +8,7 @@ defmodule Stix.V21.Bundle do
       true
   """
 
+  alias Stix.Error
   alias Stix.V21.Schema
 
   use Schema,
@@ -24,11 +25,61 @@ defmodule Stix.V21.Bundle do
   def new(attributes),
     do: Schema.new(__MODULE__, Map.new(attributes), %{id: Stix.Identifier.generate("bundle")})
 
+  @doc """
+  Decodes a bundle like `decode/1`, but leaves out its invalid objects.
+
+  Returns each of those with its index in `objects` and the error that
+  `decode/1` would give for it. If none is valid, `objects` is `nil`. A bundle
+  that is invalid for another reason is still an error.
+
+  Like `decode/1`, it takes JSON that is already decoded. `Stix.decode/2` takes
+  text, and also reports repeated keys.
+
+      iex> json = %{
+      ...>   "type" => "bundle",
+      ...>   "id" => "bundle--5d0092c5-5f74-4287-9642-33f4c354e56d",
+      ...>   "objects" => [
+      ...>     %{"type" => "identity"},
+      ...>     %{"type" => "note", "id" => "note--8e2e2d2b-17d4-4cbf-938f-98ee46b3cd3f"}
+      ...>   ]
+      ...> }
+      iex> {:ok, bundle, [{0, error}]} = Stix.V21.Bundle.decode(json, mode: :partial)
+      iex> Enum.map(bundle.objects, & &1.type)
+      ["note"]
+      iex> Exception.message(error)
+      "objects[0].spec_version: is required"
+  """
+  @spec decode(term(), mode: :partial) ::
+          {:ok, t(), [{non_neg_integer(), Error.t()}]} | {:error, Error.t()}
+  def decode(%__MODULE__{} = bundle, mode: :partial) do
+    with {:ok, map} <- Schema.checked_map(bundle), do: decode(map, mode: :partial)
+  end
+
+  # `length/1` fails the guard for what is not a proper list.
+  def decode(%{"objects" => [_ | _] = objects} = map, mode: :partial)
+      when is_integer(length(objects)) do
+    with {:ok, bundle} <- map |> Map.delete("objects") |> decode() do
+      # Without the bundle's custom properties, which are already checked.
+      alone = %{"type" => "bundle", "id" => bundle.id}
+      results = Enum.map(objects, &decode(Map.put(alone, "objects", [&1])))
+      valid = for {:ok, %{objects: [object]}} <- results, do: object
+
+      invalid =
+        for {{:error, %{path: ["objects", 0 | path]} = error}, index} <- Enum.with_index(results),
+            do: {index, %{error | path: ["objects", index | path]}}
+
+      {:ok, %{bundle | objects: if(valid != [], do: valid)}, invalid}
+    end
+  end
+
+  def decode(value, mode: :partial),
+    do: with({:ok, bundle} <- decode(value), do: {:ok, bundle, []})
+
   @impl true
   def validate(%__MODULE__{objects: objects}) do
     case Enum.find_index(objects || [], &is_struct(&1, __MODULE__)) do
       nil -> :ok
-      index -> Stix.Error.new(:not_a_stix_object, ["objects", index])
+      index -> Error.new(:not_a_stix_object, ["objects", index])
     end
   end
 end

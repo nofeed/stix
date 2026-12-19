@@ -16,17 +16,17 @@ Granular markings with a selector that matches no content of the object are an e
 that decode to `Stix.V21.Unsupported`, granular markings were not checked at all; now they are
 fully validated.
 
+Building with a malformed custom property name reports it at `["custom", name]` instead of
+`[name]`, and before any other invalid property.
+
 ### Added
 
+- `Stix.decode(text, mode: :partial)` and `Stix.V21.Bundle.decode(json, mode: :partial)` leave
+  out the invalid objects of a bundle and return their errors.
 - Marking definitions, with statements and the published TLP 1.0 and 2.0 markings
   (`Stix.V21.MarkingDefinition.tlp/2`).
 - Campaign, intrusion set, report, tool and vulnerability objects, and the vocabularies
   `report-type-ov` and `tool-type-ov`.
-
-### Changed
-
-- Building with a malformed custom property name reports it at `["custom", name]`, like the other
-  errors about custom properties.
 
 ### Fixed
 

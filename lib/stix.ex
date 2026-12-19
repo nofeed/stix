@@ -29,10 +29,30 @@ defmodule Stix do
   which of the values counts.
   """
   @spec decode(String.t()) :: {:ok, object()} | {:error, Error.t()}
-  def decode(json) when is_binary(json) do
+  def decode(json) when is_binary(json),
+    do: with({:ok, value} <- parse(json), do: V21.decode(value))
+
+  @doc """
+  Decodes a JSON bundle, leaving out its invalid objects.
+
+  Returns the index and the error of each of those; see
+  `Stix.V21.Bundle.decode/2`.
+
+      iex> json = ~s({"type": "bundle", "id": "bundle--5d0092c5-5f74-4287-9642-33f4c354e56d",
+      ...>            "objects": [{"type": "identity"}]})
+      iex> {:ok, bundle, [{0, error}]} = Stix.decode(json, mode: :partial)
+      iex> {bundle.objects, Exception.message(error)}
+      {nil, "objects[0].spec_version: is required"}
+  """
+  @spec decode(String.t(), mode: :partial) ::
+          {:ok, V21.Bundle.t(), [{non_neg_integer(), Error.t()}]} | {:error, Error.t()}
+  def decode(json, mode: :partial) when is_binary(json),
+    do: with({:ok, value} <- parse(json), do: V21.Bundle.decode(value, mode: :partial))
+
+  defp parse(json) do
     case JSON.decode(json, [], object_finish: &finish_object/2) do
       {value, _acc, ""} ->
-        V21.decode(value)
+        {:ok, value}
 
       {_value, _acc, <<byte, _::binary>> = rest} ->
         Error.new({:invalid_json, {:invalid_byte, byte_size(json) - byte_size(rest), byte}})
