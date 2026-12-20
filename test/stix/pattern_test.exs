@@ -1,0 +1,201 @@
+defmodule Stix.PatternTest do
+  use ExUnit.Case, async: true
+  use ExUnitProperties
+
+  doctest Stix.Pattern
+
+  alias Stix.{Error, Pattern}
+
+  @a "x:a = '1'"
+  @b "x:b = '2'"
+  @c "x:c = '3'"
+
+  defp compare(name, value), do: {:compare, {"x", [name]}, :eq, value}
+  defp a, do: compare("a", "1")
+  defp b, do: compare("b", "2")
+  defp c, do: compare("c", "3")
+
+  test "AND binds tighter than OR, and both group from the left" do
+    for {join, tree} <- [
+          {&"#{&1} AND #{&2} OR #{&3}", &{:or, {:and, &1, &2}, &3}},
+          {&"#{&1} OR #{&2} AND #{&3}", &{:or, &1, {:and, &2, &3}}},
+          {&"#{&1} AND #{&2} AND #{&3}", &{:and, {:and, &1, &2}, &3}},
+          {&"#{&1} OR #{&2} OR #{&3}", &{:or, {:or, &1, &2}, &3}}
+        ] do
+      assert Pattern.parse("[#{join.(@a, @b, @c)}]") ==
+               {:ok, {:observation, tree.(a(), b(), c())}}
+
+      assert Pattern.parse(join.("[#{@a}]", "[#{@b}]", "[#{@c}]")) ==
+               {:ok, tree.({:observation, a()}, {:observation, b()}, {:observation, c()})}
+    end
+  end
+
+  test "paths" do
+    for {text, path} <- [
+          {"file:name", {"file", ["name"]}},
+          {"file:hashes.MD5", {"file", ["hashes", "MD5"]}},
+          {"file:hashes.'SHA-256'", {"file", ["hashes", "SHA-256"]}},
+          {"x-acme_2:'a.b'.'it\\'s'.c", {"x-acme_2", ["a.b", "it's", "c"]}},
+          {"file:parent_directory_ref.path", {"file", ["parent_directory_ref", "path"]}},
+          {"b:t.h", {"b", ["t", "h"]}}
+        ] do
+      assert Pattern.parse("[#{text} = 'a']") ==
+               {:ok, {:observation, {:compare, path, :eq, "a"}}}
+    end
+  end
+
+  test "values, with escaped apostrophes and backslashes" do
+    for {text, value} <- [
+          {"", ""},
+          {"it\\'s", "it's"},
+          {"C:\\\\Windows\\\\", "C:\\Windows\\"},
+          {"\\\\\\'", "\\'"},
+          {"é 😀\n] AND [", "é 😀\n] AND ["},
+          {"a /* b // c", "a /* b // c"}
+        ] do
+      assert Pattern.parse("[x:a = '#{text}']") == {:ok, {:observation, compare("a", value)}}
+    end
+  end
+
+  test "spaces are optional, and == is another way to write =" do
+    expected = {:ok, {:and, {:observation, {:or, a(), b()}}, {:observation, c()}}}
+
+    for text <- [
+          "[x:a='1'OR x:b=='2']AND[x:c='3']",
+          "\n [ x : a = '1'\tOR\r\nx:b\u00A0= '2' ] AND\u3000[x:c = '3'] "
+        ] do
+      assert Pattern.parse(text) == expected
+    end
+  end
+
+  # The "|" marks the position of the error.
+  defp assert_position(marked, reason) do
+    [before, rest] = String.split(marked, "|")
+
+    assert Pattern.parse(before <> rest) ==
+             {:error, %Error{reason: reason, path: [], position: byte_size(before)}}
+  end
+
+  test "the rest of the language is not supported yet" do
+    for marked <- [
+          "[x:a |!= '1']",
+          "[x:a |<> '1']",
+          "[x:a |< '1']",
+          "[x:a |<= 1]",
+          "[x:a |> 1]",
+          "[x:a |>= 1]",
+          "[x:a |NOT = '1']",
+          "[x:a |IN ('1', '2')]",
+          "[x:a |LIKE '1%']",
+          "[x:a |MATCHES'^1']",
+          "[x:a |ISSUBSET '198.51.100.0/24']",
+          "[x:a |ISSUPERSET '198.51.100.0/24']",
+          "[|EXISTS x:a]",
+          "[|NOT EXISTS x:a]",
+          "[x:a = |1]",
+          "[x:a = |-1]",
+          "[x:a = |+1.5]",
+          "[x:a = |.5]",
+          "[x:a = |true]",
+          "[x:a = |false]",
+          "[x:a = |b'YQ==']",
+          "[x:a = |h'61']",
+          "[x:a = |t'2014-01-13T07:03:17Z']",
+          "[x:a|[0] = '1']",
+          "[x:a|[*].b = '1']",
+          "[|(#{@a} OR #{@b}) AND #{@c}]",
+          "[#{@a} AND |(#{@b} OR #{@c})]",
+          "|([#{@a}])",
+          "[#{@a}] AND |([#{@b}] OR [#{@c}])",
+          "[#{@a}] |FOLLOWEDBY [#{@b}]",
+          "[#{@a}] AND [#{@b}] |WITHIN 5 SECONDS",
+          "[#{@a}] |REPEATS 5 TIMES",
+          "[#{@a}] |START t'2014-01-13T07:03:17Z' STOP t'2014-01-13T07:03:18Z'",
+          "[#{@a}] |/* a */",
+          "|// a\n[#{@a}]"
+        ] do
+      assert_position(marked, {:unsupported, :until_1_0})
+    end
+  end
+
+  test "syntax errors have a position, in bytes" do
+    for marked <- [
+          "|",
+          "  |",
+          "|#{@a}",
+          "[|]",
+          "[|",
+          "[x|]",
+          "[x:|]",
+          "[x:a|]",
+          "[x:a =|]",
+          "[x:a = |'1]",
+          "[x:a = '1'|",
+          "[x:a = '1' |x:b = '2']",
+          "[x:a = '1' AND|]",
+          "[x:a = '1'] |[x:b = '2']",
+          "[x:a = '1'] OR|",
+          "[x:a = '1'] |x",
+          "[x:a = '1']|]",
+          "[x:a = '1' |FOLLOWEDBY x:b = '2']",
+          "[x:|a-b = '1']",
+          "[x:a.|b-c = '1']",
+          "[x:a.|= '1']",
+          "[x:a.|.b = '1']",
+          "[x:|AND = '1']",
+          "[|AND:a = '1']",
+          "[|'x':a = '1']",
+          "[x:a = |\"1\"]",
+          "[x:a = |yes]",
+          "[x:a = 'é|\\n']",
+          "[x:a = 'é'|é]",
+          "[x:a = '1'|)]",
+          "[x:a |and = '1']"
+        ] do
+      assert_position(marked, :invalid_pattern)
+    end
+
+    for {text, position} <- [{<<"[x:a = '1", 255, "']">>, 9}, {<<255>>, 0}] do
+      assert {:error, %Error{reason: :invalid_pattern, position: ^position}} = Pattern.parse(text)
+    end
+  end
+
+  defp patterns(%{"type" => "indicator", "pattern" => pattern}), do: [pattern]
+  defp patterns(%{} = map), do: map |> Map.values() |> patterns()
+  defp patterns(list) when is_list(list), do: Enum.flat_map(list, &patterns/1)
+  defp patterns(_value), do: []
+
+  test "every pattern in the official examples is parsed or not supported yet" do
+    results =
+      for path <- Path.wildcard("test/fixtures/**/*.json"),
+          pattern <- path |> File.read!() |> JSON.decode!() |> patterns(),
+          do: Pattern.parse(pattern)
+
+    {parsed, others} = Enum.split_with(results, &match?({:ok, _}, &1))
+    assert parsed != []
+    for other <- others, do: assert({:error, %Error{reason: {:unsupported, :until_1_0}}} = other)
+  end
+
+  property "parsing never raises" do
+    words =
+      ~w([ ] \( \) = : . ' \\ \\' AND OR NOT x a-b 1 * < /* // é) ++ [" ", "'a'", "x:a = 'b'"]
+
+    likely = map(list_of(member_of(words)), &Enum.join/1)
+
+    check all text <- one_of([binary(), likely]), max_runs: 1000 do
+      case Pattern.parse(text) do
+        {:ok, pattern} -> assert is_tuple(pattern)
+        {:error, %Error{position: position}} -> assert position in 0..byte_size(text)
+      end
+    end
+  end
+
+  property "any text can be a value" do
+    check all value <- string(:utf8) do
+      escaped = String.replace(value, ["\\", "'"], &("\\" <> &1))
+
+      assert Pattern.parse("[x:a = '#{escaped}']") ==
+               {:ok, {:observation, compare("a", value)}}
+    end
+  end
+end

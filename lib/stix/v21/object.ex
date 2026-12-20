@@ -39,7 +39,8 @@ defmodule Stix.V21.Object do
     end
   end
 
-  # `except` has the names of the common properties that the type does not have.
+  # `except` has the names of the common properties that do not apply to the type,
+  # so they are reserved.
   @spec properties(keyword()) :: keyword()
   def properties(opts) do
     type = Keyword.fetch!(opts, :type)
@@ -69,7 +70,9 @@ defmodule Stix.V21.Object do
 
     [
       required: common.(required) ++ Keyword.get(opts, :required, []),
-      optional: Keyword.get(opts, :optional, []) ++ common.(optional)
+      optional: Keyword.get(opts, :optional, []) ++ common.(optional),
+      except: except,
+      allow_reserved: Keyword.get(opts, :allow_reserved, [])
     ]
   end
 

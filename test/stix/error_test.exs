@@ -15,12 +15,16 @@ defmodule Stix.ErrorTest do
           {:not_a_stix_object, "is not a STIX Object"},
           {:circular, "refers to the marking definition that it is in"},
           {:selects_nothing, "does not select any content of the object"},
-          {:not_in_published_tlp, "is not in the published TLP marking"}
+          {:not_in_published_tlp, "is not in the published TLP marking"},
+          {:invalid_pattern, "is not valid in a STIX pattern"},
+          {{:unsupported, :until_1_0}, "is not supported until version 1.0"}
         ] do
       assert Exception.message(%Error{reason: reason}) == message
 
       assert Exception.message(%Error{reason: reason, path: ["a", 0, "b"]}) ==
                "a[0].b: " <> message
+
+      assert Exception.message(%Error{reason: reason, position: 7}) == "at byte 7: " <> message
     end
   end
 
@@ -28,7 +32,7 @@ defmodule Stix.ErrorTest do
     {:ok, types} = Code.Typespec.fetch_types(Error)
     {:type, _, :union, members} = for({:type, {:expected, t, []}} <- types, do: t) |> hd()
     atoms = for {:atom, _, name} <- members, do: name
-    assert length(atoms) == 20
+    assert length(atoms) == 25
 
     for name <- atoms do
       message = Exception.message(%Error{reason: {:expected, name}})

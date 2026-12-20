@@ -9,6 +9,16 @@ defmodule Stix.V21.ObjectTypes do
     ~w(relationship sighting bundle language-content marking-definition extension-definition)
   end
 
+  # Domain objects (section 4).
+  @spec domain() :: [String.t()]
+  def domain do
+    ~w(
+      attack-pattern campaign course-of-action grouping identity incident indicator
+      infrastructure intrusion-set location malware malware-analysis note observed-data opinion
+      report threat-actor tool vulnerability
+    )
+  end
+
   # Cyber-observable objects (section 6).
   @spec observables() :: [String.t()]
   def observables do

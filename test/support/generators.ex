@@ -45,13 +45,16 @@ defmodule Stix.Generators do
   defp value({:identifier, {:only, types}}),
     do: map(member_of(types), &Stix.Identifier.generate/1)
 
-  defp value({:identifier, {:except, _}}), do: constant(Stix.Identifier.generate("tool"))
+  defp value({:identifier, {:except, _}}), do: constant(Stix.Identifier.generate("x-acme"))
   defp value(:string), do: text()
   defp value(:boolean), do: boolean()
   defp value(:timestamp), do: timestamp()
   defp value(:millisecond_timestamp), do: timestamp()
   defp value(:language), do: member_of(["en", "de-CH", "zh-Hant-TW"])
   defp value(:relationship_type), do: string([?a..?z, ?0..?9, ?-], min_length: 1)
+
+  defp value(:hex), do: map(binary(min_length: 1), &Base.encode16/1)
+  defp value(:hashes), do: map_of(custom_name(), text(), min_length: 1, max_length: 3)
 
   defp value(:extensions) do
     predefined = map(custom_name(), &(String.replace(&1, "_", "-") <> "-ext"))
@@ -78,7 +81,8 @@ defmodule Stix.Generators do
   defp text, do: string(:utf8, max_length: 20)
   defp custom_name, do: map(string(?a..?z, min_length: 1, max_length: 10), &("x_" <> &1))
 
-  defp json_value do
+  @spec json_value() :: StreamData.t(term())
+  def json_value do
     tree(one_of([text(), integer(), float(), boolean(), constant(nil)]), fn leaf ->
       one_of([list_of(leaf, max_length: 3), map_of(text(), leaf, max_length: 3)])
     end)
@@ -106,6 +110,17 @@ defmodule Stix.Generators do
 
   defp valid(%{"type" => "marking-definition"} = map),
     do: Map.merge(%{"definition_type" => "x-acme", "definition" => %{"a" => 1}}, map)
+
+  defp valid(%{"type" => "file"} = map) when not is_map_key(map, "hashes"),
+    do: Map.put_new(map, "name", "a")
+
+  # A defanged value can be any text but the empty one.
+  defp valid(%{"defanged" => true, "value" => value} = map), do: %{map | "value" => value <> "."}
+
+  defp valid(%{"type" => type, "value" => _} = map) do
+    {^type, _module, specific} = List.keyfind(Stix.Examples.observables(), type, 0)
+    Map.merge(map, specific)
+  end
 
   defp valid(map), do: map
 end

@@ -10,6 +10,9 @@ defmodule Stix.Error do
       {:required, ["spec_version"]}
       iex> Exception.message(error)
       "spec_version: is required"
+
+  Errors in the text of a pattern have no path, but a `position` in it: the number
+  of bytes before what is wrong.
   """
 
   @typedoc """
@@ -23,9 +26,14 @@ defmodule Stix.Error do
           | :boolean
           | :capec_id
           | :cve_id
+          | :domain_name
+          | :email_address
           | :extension_key
           | :hash
           | :hash_name
+          | :hex
+          | :ipv4_address
+          | :ipv6_address
           | :json_value
           | :language
           | :list
@@ -57,6 +65,8 @@ defmodule Stix.Error do
           | :circular
           | :selects_nothing
           | :not_in_published_tlp
+          | :invalid_pattern
+          | {:unsupported, :until_1_0}
           | {:expected, expected()}
           | {:any_of, [String.t()]}
           | {:only_one_of, [String.t()]}
@@ -67,12 +77,15 @@ defmodule Stix.Error do
           | {:not_encodable, Exception.t()}
 
   @type path :: [String.t() | non_neg_integer()]
-  @type t :: %__MODULE__{reason: reason(), path: path()}
+  @type t :: %__MODULE__{reason: reason(), path: path(), position: non_neg_integer() | nil}
 
-  defexception [:reason, path: []]
+  defexception [:reason, :position, path: []]
 
   @impl true
-  def message(%__MODULE__{reason: reason, path: []}), do: describe(reason)
+  def message(%__MODULE__{reason: reason, path: [], position: nil}), do: describe(reason)
+
+  def message(%__MODULE__{reason: reason, path: [], position: position}),
+    do: "at byte #{position}: #{describe(reason)}"
 
   def message(%__MODULE__{reason: reason, path: [root | rest]}) do
     "#{root}#{Enum.map(rest, &segment/1)}: #{describe(reason)}"
@@ -106,6 +119,8 @@ defmodule Stix.Error do
   defp describe(:circular), do: "refers to the marking definition that it is in"
   defp describe(:selects_nothing), do: "does not select any content of the object"
   defp describe(:not_in_published_tlp), do: "is not in the published TLP marking"
+  defp describe(:invalid_pattern), do: "is not valid in a STIX pattern"
+  defp describe({:unsupported, :until_1_0}), do: "is not supported until version 1.0"
   defp describe({:expected, expected}), do: "expected #{expectation(expected)}"
   defp describe({:any_of, names}), do: "needs at least one of #{Enum.join(names, ", ")}"
   defp describe({:only_one_of, names}), do: "needs exactly one of #{Enum.join(names, ", ")}"
@@ -121,11 +136,17 @@ defmodule Stix.Error do
 
   defp expectation(:cve_id), do: "an id like CVE-2014-0160"
 
+  defp expectation(:domain_name), do: "a domain name"
+  defp expectation(:email_address), do: "an email address without a display name"
+
   defp expectation(:extension_key),
     do: "an extension-definition identifier or a name ending in -ext"
 
   defp expectation(:hash), do: "a hash of the right length and format"
   defp expectation(:hash_name), do: "a hash name of 3-250 letters, digits, hyphens or underscores"
+  defp expectation(:hex), do: "an even number of hexadecimal digits"
+  defp expectation(:ipv4_address), do: "an IPv4 address, or a range in CIDR notation"
+  defp expectation(:ipv6_address), do: "an IPv6 address, or a range in CIDR notation"
   defp expectation(:json_value), do: "a JSON value"
   defp expectation(:language), do: "an RFC 5646 language tag"
   defp expectation(:list), do: "a list"

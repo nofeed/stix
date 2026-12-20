@@ -6,7 +6,8 @@ intelligence.
 
 It covers attack patterns, campaigns, identities, indicators, intrusion sets, malware, reports,
 threat actors, tools, vulnerabilities, relationships, sightings, marking definitions (with TLP 1.0
-and 2.0) and bundles. Other object types are read and written without loss, but their content is
+and 2.0) and bundles, and as cyber-observables IPv4 and IPv6 addresses, domain names, URLs, files
+and email addresses. It also parses simple patterns. Other object types are read and written without loss, but their content is
 not validated, except for granular markings.
 
 Requires Elixir 1.20 or later. It has no runtime dependencies.
@@ -18,7 +19,7 @@ Add `stix` to the dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:stix, "~> 0.2.0"}
+    {:stix, "~> 0.3.0"}
   ]
 end
 ```
@@ -66,6 +67,29 @@ Objects are versioned as the specification describes:
 {:ok, revoked} = Stix.revoke(renamed)
 ```
 
+Cyber-observables have no versions. Their identifier is computed from their content, so it is the
+same wherever they are built:
+
+```elixir
+alias Stix.V21.{DomainName, IPv4Addr, URL}
+
+address = IPv4Addr.new!(value: "198.51.100.3")
+address.id  #=> "ipv4-addr--28bb3599-77cd-5a82-a950-b5bc3caf07c4"
+
+DomainName.new!(value: "example.com", resolves_to_refs: [address.id])
+URL.new!(value: "hxxps://example[.]com", defanged: true)
+```
+
+Indicators keep their pattern as text. `Stix.Pattern.parse/1` reads the simple ones:
+
+```elixir
+{:ok, pattern} = Stix.Pattern.parse(indicator.pattern)
+pattern  #=> {:observation, {:compare, {"ipv4-addr", ["value"]}, :eq, "198.51.100.3"}}
+
+{:error, error} = Stix.Pattern.parse("[file:size > 10]")
+{error.reason, error.position}  #=> {{:unsupported, :until_1_0}, 11}
+```
+
 `new/1`, `decode/1` and `Stix.new_version/2` validate. Updating a struct directly does not;
 pass it to `Stix.V21.decode/1` to validate it again.
 
@@ -74,7 +98,8 @@ map with string keys; building fails if it has standard or reserved names, also 
 or values that are not JSON, such as atoms, tuples and `DateTime` structs. Values outside the open
 vocabularies are valid. `Stix.V21.Vocabulary.non_suggested/1` lists those
 values, and what decoding accepts but building does not: reserved names, `created` and `modified`
-without milliseconds, and TLP 1.0 markings without a name. Objects put in a bundle may keep these, so
+without milliseconds, TLP 1.0 markings without a name, and cyber-observables with a UUIDv5 that
+their content does not give. Objects put in a bundle may keep these, so
 received objects can be republished. Any other violation that the library
 checks is an error, also when decoding, and one invalid object makes its whole bundle invalid.
 
@@ -104,10 +129,21 @@ Types that are not modelled yet are `Stix.V21.Unsupported` structs. Only their `
 `granular_markings` are validated. When a later 0.x version
 models one, its objects get their own struct, so code that matches on `Unsupported` has to change.
 
+### Upgrading to 0.3
+
+Objects of the types `domain-name`, `email-addr`, `file`, `ipv4-addr`, `ipv6-addr` and `url` were
+`Stix.V21.Unsupported` before. Match on their own struct, and read `object.value` instead of
+`object.custom["value"]`:
+
+```elixir
+%Unsupported{type: "ipv4-addr", custom: %{"value" => value}}  # 0.2
+%IPv4Addr{value: value}                                       # 0.3
+```
+
+Invalid ones are now errors. Use the `:partial` mode to leave them out of a bundle.
+
 ## Roadmap
 
-- **0.3**: addresses, domain names, URLs and files as cyber-observables, with deterministic UUIDv5
-  identifiers; simple patterns.
 - **0.4**: extension definitions, and validation of custom properties against them; custom object
   types as structs.
 - **0.5**: the remaining domain and cyber-observable objects, and language content.

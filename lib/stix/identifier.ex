@@ -2,11 +2,15 @@ defmodule Stix.Identifier do
   @moduledoc """
   STIX identifiers: `<object-type>--<UUID>` (STIX 2.1 section 2.9).
 
-  Generated identifiers use UUIDv4. Validation accepts every RFC 9562 version,
-  because the specification only says that UUIDv4 SHOULD be used.
+  Generated identifiers use UUIDv4, or UUIDv5 if they are computed from the content
+  of a cyber-observable. Validation accepts every RFC 9562 version, because the
+  specification only says that these SHOULD be used.
   """
 
   @type t :: String.t()
+
+  # For the identifiers of cyber-observables.
+  @namespace Base.decode16!("00abedb4aa42466c9c01fed23315a9b7", case: :lower)
 
   # "--" plus the 36 characters of a UUID.
   @suffix_size 38
@@ -20,8 +24,27 @@ defmodule Stix.Identifier do
   """
   @spec generate(String.t()) :: t()
   def generate(type) do
-    <<a::48, _::4, b::12, _::2, c::62>> = :crypto.strong_rand_bytes(16)
-    hex = Base.encode16(<<a::48, 4::4, b::12, 2::2, c::62>>, case: :lower)
+    format(type, 4, :crypto.strong_rand_bytes(16))
+  end
+
+  @doc false
+  # The UUIDv5 of `name`, the canonical JSON of the properties that contribute.
+  @spec generate(String.t(), String.t()) :: t()
+  def generate(type, name) do
+    <<hash::binary-16, _::binary>> = :crypto.hash(:sha, @namespace <> name)
+    format(type, 5, hash)
+  end
+
+  @doc false
+  # The UUID version of a valid identifier.
+  @spec version(t()) :: 1..8
+  def version(id) do
+    <<digit, _::binary>> = binary_part(id, byte_size(id), -22)
+    digit - ?0
+  end
+
+  defp format(type, version, <<a::48, _::4, b::12, _::2, c::62>>) do
+    hex = Base.encode16(<<a::48, version::4, b::12, 2::2, c::62>>, case: :lower)
 
     <<p1::binary-8, p2::binary-4, p3::binary-4, p4::binary-4, p5::binary-12>> = hex
     "#{type}--#{p1}-#{p2}-#{p3}-#{p4}-#{p5}"
