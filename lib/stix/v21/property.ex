@@ -13,6 +13,7 @@ defmodule Stix.V21.Property do
           | :language
           | :hashes
           | :extensions
+          | :object
           | :selector
           | :relationship_type
           | {:const, String.t()}
@@ -41,10 +42,10 @@ defmodule Stix.V21.Property do
 
   def cast({:list, _type}, _value), do: Error.new({:expected, :list})
 
-  def cast(type, value) when type in [:hashes, :extensions] and value == %{},
+  def cast(type, value) when type in [:hashes, :extensions, :object] and value == %{},
     do: Error.new(:empty)
 
-  def cast(type, value) when type in [:hashes, :extensions] do
+  def cast(type, value) when type in [:hashes, :extensions, :object] do
     if string_keys?(value) do
       entries = for {key, _} = entry <- value, do: {key, entry}
       with {:ok, _entries} <- collect(entries, &entry(type, &1)), do: {:ok, value}
@@ -97,7 +98,7 @@ defmodule Stix.V21.Property do
   def typespec({:struct, module}), do: quote(do: unquote(module).t())
   def typespec({:list, type}), do: quote(do: nonempty_list(unquote(typespec(type))))
   def typespec(:hashes), do: quote(do: %{String.t() => String.t()})
-  def typespec(:extensions), do: quote(do: %{String.t() => term()})
+  def typespec(type) when type in [:extensions, :object], do: quote(do: %{String.t() => term()})
 
   def typespec(type) when type in [:timestamp, :millisecond_timestamp],
     do: quote(do: Stix.Timestamp.t())
@@ -130,8 +131,9 @@ defmodule Stix.V21.Property do
   defp format?(:relationship_type, value), do: value =~ ~r/\A[a-z0-9-]+\z/
 
   # Section 7.2.3: property names, dictionary keys and `[n]` indexes joined by dots.
+  # Indexes have at most nine digits, because huge ones cannot be parsed.
   defp format?(:selector, value),
-    do: value =~ ~r/\A[a-z][a-z0-9_]*(\.([a-zA-Z0-9_-]+|\[[0-9]+\]))*\z/
+    do: value =~ ~r/\A[a-z][a-z0-9_]*(\.([a-zA-Z0-9_-]+|\[[0-9]{1,9}\]))*\z/
 
   # A well-formed RFC 5646 language tag.
   defp format?(:language, value) do
@@ -172,6 +174,8 @@ defmodule Stix.V21.Property do
       do: {:ok, value},
       else: Error.new({:expected, :extension_key})
   end
+
+  defp entry(:object, {_key, value}), do: {:ok, value}
 
   defp hash?("MD5", value), do: hex?(value, 32)
   defp hash?("SHA-1", value), do: hex?(value, 40)

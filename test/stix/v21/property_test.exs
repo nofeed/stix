@@ -68,7 +68,15 @@ defmodule Stix.V21.PropertyTest do
 
   test "granular markings have either lang or marking_ref, and valid selectors" do
     ref = "marking-definition--#{@uuid}"
-    marking = &Map.put(minimal("identity"), "granular_markings", [&1])
+    reference = %{"source_name" => "a", "description" => "b"}
+
+    identity =
+      Map.merge(minimal("identity"), %{
+        "external_references" => [reference],
+        "extensions" => %{"x-acme-ext" => %{"Key" => nil}}
+      })
+
+    marking = &Map.put(identity, "granular_markings", [&1])
 
     selectors = [
       "name",

@@ -5,8 +5,8 @@ Information Expression) for Elixir: read, build, validate, version and write cyb
 intelligence.
 
 It covers attack patterns, campaigns, identities, indicators, intrusion sets, malware, reports,
-threat actors, tools, vulnerabilities, relationships, sightings and bundles. Other object types
-are read and written without loss, but not validated.
+threat actors, tools, vulnerabilities, relationships, sightings, marking definitions (with TLP 1.0
+and 2.0) and bundles. Other object types are read and written without loss, but not validated.
 
 Requires Elixir 1.20 or later. It has no runtime dependencies.
 
@@ -83,7 +83,8 @@ what is not checked.
 The library follows semantic versioning and stays on 0.x until it covers the whole
 specification. This is separate from the STIX version: every object has `spec_version: "2.1"`.
 
-Types that are not modelled yet are `Stix.V21.Unsupported` structs. When a later 0.x version
+Types that are not modelled yet are `Stix.V21.Unsupported` structs. Only their `type`, `id` and
+`granular_markings` are validated. When a later 0.x version
 models one, its objects get their own struct, so code that matches on `Unsupported` has to change.
 
 ## Roadmap
@@ -109,5 +110,5 @@ Each check is also a command: `check-format`, `check-credo`, `check-dialyzer`, `
 ## License
 
 Copyright 2026 Nicholas Wieland. Licensed under the Apache License 2.0; see
-[LICENSE](LICENSE). The official examples in `test/fixtures/oasis` are copyright OASIS
-Open, under the license in that directory.
+[LICENSE](LICENSE). The official examples in `test/fixtures/oasis` and
+`test/fixtures/oasis-common` are copyright OASIS Open, under the licenses in those directories.

@@ -24,7 +24,7 @@ defmodule Stix.Generators do
     gen all required <- fixed_map(required),
             optional <- optional_map(optional),
             custom <- map_of(custom_name(), json_value(), max_length: 3) do
-      custom |> Map.merge(optional) |> Map.merge(required) |> put_in_order() |> valid_family()
+      custom |> Map.merge(optional) |> Map.merge(required) |> put_in_order() |> valid()
     end
   end
 
@@ -61,6 +61,8 @@ defmodule Stix.Generators do
     map_of(one_of([predefined, defined]), json_value(), min_length: 1, max_length: 3)
   end
 
+  defp value(:object), do: map_of(text(), json_value(), min_length: 1, max_length: 3)
+
   defp value({:struct, Stix.V21.ExternalReference}) do
     member_of([
       %{"source_name" => "capec", "external_id" => "CAPEC-163"},
@@ -70,7 +72,7 @@ defmodule Stix.Generators do
   end
 
   defp value({:struct, Stix.V21.GranularMarking}) do
-    constant(%{"lang" => "de", "selectors" => ["name", "labels.[0]"]})
+    constant(%{"lang" => "de", "selectors" => ["type", "granular_markings.[0].lang"]})
   end
 
   defp value({:struct, module}), do: json_object(module)
@@ -102,6 +104,10 @@ defmodule Stix.Generators do
 
   defp put_in_order(_pair, map), do: map
 
-  defp valid_family(%{"is_family" => true} = map), do: Map.put_new(map, "name", "family")
-  defp valid_family(map), do: map
+  defp valid(%{"is_family" => true} = map), do: Map.put_new(map, "name", "family")
+
+  defp valid(%{"type" => "marking-definition"} = map),
+    do: Map.merge(%{"definition_type" => "x-acme", "definition" => %{"a" => 1}}, map)
+
+  defp valid(map), do: map
 end

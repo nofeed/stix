@@ -15,6 +15,7 @@ defmodule Stix.V21 do
     Indicator,
     IntrusionSet,
     Malware,
+    MarkingDefinition,
     Relationship,
     Report,
     Schema,
@@ -33,6 +34,7 @@ defmodule Stix.V21 do
           | Indicator.t()
           | IntrusionSet.t()
           | Malware.t()
+          | MarkingDefinition.t()
           | Relationship.t()
           | Report.t()
           | Sighting.t()
@@ -63,6 +65,7 @@ defmodule Stix.V21 do
   def decode(%{"type" => "indicator"} = map), do: Indicator.decode(map)
   def decode(%{"type" => "intrusion-set"} = map), do: IntrusionSet.decode(map)
   def decode(%{"type" => "malware"} = map), do: Malware.decode(map)
+  def decode(%{"type" => "marking-definition"} = map), do: MarkingDefinition.decode(map)
   def decode(%{"type" => "relationship"} = map), do: Relationship.decode(map)
   def decode(%{"type" => "report"} = map), do: Report.decode(map)
   def decode(%{"type" => "sighting"} = map), do: Sighting.decode(map)

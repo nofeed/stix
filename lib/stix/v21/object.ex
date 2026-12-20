@@ -6,7 +6,7 @@ defmodule Stix.V21.Object do
   #     use Stix.V21.Object, type: "identity", required: [...], optional: [...]
 
   alias Stix.{Error, Identifier, Timestamp}
-  alias Stix.V21.{Property, Schema}
+  alias Stix.V21.{GranularMarking, Property, Schema}
 
   @immutable [:type, :spec_version, :id, :created, :created_by_ref]
 
@@ -39,6 +39,7 @@ defmodule Stix.V21.Object do
     end
   end
 
+  # `except` has the names of the common properties that the type does not have.
   @spec properties(keyword()) :: keyword()
   def properties(opts) do
     type = Keyword.fetch!(opts, :type)
@@ -63,15 +64,18 @@ defmodule Stix.V21.Object do
       extensions: :extensions
     ]
 
+    except = Keyword.get(opts, :except, [])
+    common = &Keyword.reject(&1, fn {name, _type} -> Atom.to_string(name) in except end)
+
     [
-      required: required ++ Keyword.get(opts, :required, []),
-      optional: Keyword.get(opts, :optional, []) ++ optional
+      required: common.(required) ++ Keyword.get(opts, :required, []),
+      optional: Keyword.get(opts, :optional, []) ++ common.(optional)
     ]
   end
 
   @spec new(module(), Enumerable.t()) :: {:ok, struct()} | {:error, Error.t()}
   def new(module, attributes) do
-    {:ok, now} = Timestamp.from_datetime(DateTime.utc_now(:millisecond))
+    now = Timestamp.now()
     attributes = Map.new(attributes)
 
     Schema.new(module, attributes, %{
@@ -86,6 +90,7 @@ defmodule Stix.V21.Object do
   def decode(module, value) do
     with {:ok, object} <- Schema.decode(module, value),
          :ok <- Schema.not_before(object, :modified, :created),
+         :ok <- GranularMarking.check_selectors(object, object.granular_markings),
          do: {:ok, object}
   end
 

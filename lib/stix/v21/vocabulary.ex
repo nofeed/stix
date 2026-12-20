@@ -16,6 +16,7 @@ defmodule Stix.V21.Vocabulary do
   |---|---|
   | `attack-motivation-ov` | intrusion set, threat actor: `primary_motivation`, `secondary_motivations`; threat actor: `personal_motivations` |
   | `attack-resource-level-ov` | intrusion set, threat actor: `resource_level` |
+  | `definition_type` (the specification gives it no name) | marking definition: `definition_type` |
   | `hash-algorithm-ov` | external reference: names in `hashes` |
   | `identity-class-ov` | identity: `identity_class` |
   | `implementation-language-ov` | malware: `implementation_languages` |
@@ -47,6 +48,8 @@ defmodule Stix.V21.Vocabulary do
       individual club contest team organization government
     )
   end
+
+  def values("definition_type"), do: ["statement", "tlp"]
 
   def values("hash-algorithm-ov") do
     ~w(
