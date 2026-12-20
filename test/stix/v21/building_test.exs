@@ -26,6 +26,14 @@ defmodule Stix.V21.BuildingTest do
     assert {:error, %Error{reason: :unknown_property, path: ["nmae"]}} =
              Identity.new(name: "ACME", nmae: nil)
 
+    for name <- [nil, :__struct__] do
+      expected = {:error, %Error{reason: :unknown_property, path: [Atom.to_string(name)]}}
+      identity = Identity.new!(name: "ACME")
+      assert Identity.new([{:name, "ACME"}, {name, Date}]) == expected
+      assert Stix.new_version(identity, [{name, Date}]) == expected
+      assert Bundle.new([{name, Date}]) == expected
+    end
+
     for attributes <- [%{"name" => "ACME"}, [{"name", nil}], [{{1}, 1}]] do
       assert {:error, %Error{reason: {:expected, :atom_keys}}} = Identity.new(attributes)
     end
@@ -71,6 +79,22 @@ defmodule Stix.V21.BuildingTest do
 
       phase = [kill_chain_name: "a", phase_name: "b", custom: %{"phase_name" => "c"}]
       assert {:error, %Error{reason: :standard_property}} = KillChainPhase.new(phase)
+    end
+
+    test "cannot have a malformed name, which is reported inside custom" do
+      reference = ExternalReference.new!(source_name: "a", description: "b")
+      expected = %Error{reason: {:expected, :property_name}, path: ["custom", "x-y"]}
+      identity = Identity.new!(name: "A")
+
+      assert Identity.new(name: "A", custom: %{"x-y" => 1}) == {:error, expected}
+      assert Stix.new_version(identity, custom: %{"x-y" => 1}) == {:error, expected}
+
+      nested = [%{reference | custom: %{"x-y" => 1}}]
+
+      assert Identity.new(name: "A", external_references: nested) ==
+               {:error, %{expected | path: ["external_references", 0, "custom", "x-y"]}}
+
+      assert {:error, %Error{path: ["x-y"]}} = V21.decode(Map.put(minimal("identity"), "x-y", 1))
     end
 
     test "must be a map with string keys" do

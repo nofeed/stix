@@ -60,11 +60,13 @@ defmodule Stix.V21.BundleTest do
   end
 
   test "unsupported objects cannot have a type with its own module" do
-    for type <- ["indicator", "bundle"] do
-      assert {:error, %Error{}} = Unsupported.new(type: type, id: "#{type}--#{@uuid}")
+    expected = {:error, %Error{reason: {:expected, :unsupported_type}, path: ["type"]}}
+
+    for type <- ["indicator", "identity", "bundle"] do
+      assert Unsupported.new(type: type, id: "#{type}--#{@uuid}") == expected
     end
 
-    assert Unsupported.decode(minimal("identity")) ==
-             {:error, %Error{reason: {:expected, :unsupported_type}, path: ["type"]}}
+    assert Unsupported.decode(minimal("identity")) == expected
+    assert minimal("identity") |> V21.decode!() |> Unsupported.decode() == expected
   end
 end

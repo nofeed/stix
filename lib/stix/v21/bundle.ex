@@ -22,7 +22,7 @@ defmodule Stix.V21.Bundle do
   others can be republished.
   """
   def new(attributes),
-    do: Schema.new(__MODULE__, attributes, %{id: Stix.Identifier.generate("bundle")})
+    do: Schema.new(__MODULE__, Map.new(attributes), %{id: Stix.Identifier.generate("bundle")})
 
   @impl true
   def validate(%__MODULE__{objects: objects}) do

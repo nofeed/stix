@@ -47,7 +47,7 @@ defmodule Stix.V21.Schema do
       `custom`, a map with string keys.
       """
       @spec new(Enumerable.t()) :: {:ok, t()} | {:error, Stix.Error.t()}
-      def new(attributes), do: Schema.new(__MODULE__, attributes)
+      def new(attributes), do: Schema.new(__MODULE__, Map.new(attributes))
 
       @doc "Like `new/1`, but raises `Stix.Error`."
       @spec new!(Enumerable.t()) :: t()
@@ -81,9 +81,8 @@ defmodule Stix.V21.Schema do
   # Building is strict about `custom` at every level, while decoding keeps what
   # it is given. The objects of a bundle are exempt: they may be someone else's.
   # `generated` has the values of attributes that are absent.
-  @spec new(module(), Enumerable.t(), map()) :: {:ok, struct()} | {:error, Error.t()}
+  @spec new(module(), map(), map()) :: {:ok, struct()} | {:error, Error.t()}
   def new(module, attributes, generated \\ %{}) do
-    attributes = Map.new(attributes)
     present = Map.reject(attributes, fn {_name, value} -> value == nil end)
 
     with :ok <- check_attribute_names(module, attributes),
@@ -96,10 +95,10 @@ defmodule Stix.V21.Schema do
   defp check_attribute_names(module, attributes) do
     known = [:custom | for({name, _, _} <- module.__properties__(), do: name)]
 
-    case Enum.find(Map.keys(attributes), &(&1 not in known)) do
-      nil -> :ok
-      name when is_atom(name) -> Error.new(:unknown_property, [Atom.to_string(name)])
-      _name -> Error.new({:expected, :atom_keys})
+    case Map.keys(attributes) -- known do
+      [] -> :ok
+      [name | _] when is_atom(name) -> Error.new(:unknown_property, [Atom.to_string(name)])
+      _names -> Error.new({:expected, :atom_keys})
     end
   end
 
@@ -121,7 +120,7 @@ defmodule Stix.V21.Schema do
 
     with :ok <- check_string_keys(map),
          {:ok, fields} <- cast_properties(properties, map),
-         :ok <- check_custom_names(custom),
+         :ok <- check_custom_names(module, custom),
          struct = struct!(module, [{:custom, custom} | fields]),
          :ok <- module.validate(struct) do
       {:ok, struct}
@@ -144,12 +143,13 @@ defmodule Stix.V21.Schema do
   # Like `to_map/1`, for structs that are about to be validated: what is in
   # `custom` must not replace a property.
   @spec checked_map(struct()) :: {:ok, %{String.t() => term()}} | {:error, Error.t()}
-  def checked_map(%_{} = struct) do
+  def checked_map(%module{} = struct) do
     {custom, fields} = struct |> Map.from_struct() |> Map.pop(:custom, %{})
 
     with :ok <- check_string_keys(custom, ["custom"]),
          :ok <-
            check_names(custom, Enum.map(Map.keys(fields), &Atom.to_string/1), :standard_property),
+         :ok <- check_custom_names(module, custom, ["custom"]),
          do: {:ok, to_map(struct)}
   end
 
@@ -216,10 +216,14 @@ defmodule Stix.V21.Schema do
     end
   end
 
-  defp check_custom_names(custom) do
+  # Unsupported objects keep every property, whatever its name.
+  defp check_custom_names(module, custom, path \\ [])
+  defp check_custom_names(Stix.V21.Unsupported, _custom, _path), do: :ok
+
+  defp check_custom_names(_module, custom, path) do
     case Enum.find(Map.keys(custom), &(not Property.name?(&1))) do
       nil -> :ok
-      name -> Error.new({:expected, :property_name}, [name])
+      name -> Error.new({:expected, :property_name}, path ++ [name])
     end
   end
 

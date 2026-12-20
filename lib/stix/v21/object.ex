@@ -78,7 +78,7 @@ defmodule Stix.V21.Object do
       id: Identifier.generate(struct(module).type),
       created: now,
       # The first version has the same created and modified (section 3.6).
-      modified: attributes[:created] || now
+      modified: Map.get(attributes, :created) || now
     })
   end
 
@@ -110,11 +110,13 @@ defmodule Stix.V21.Object do
   def compare(_object, _other), do: Error.new(:different_objects, ["id"])
 
   defp check_immutable(object, changes) do
-    case Enum.find(changes, fn {name, value} ->
-           name in @immutable and not same?(Map.fetch!(object, name), value)
-         end) do
+    changed? = fn name ->
+      is_map_key(changes, name) and not same?(Map.fetch!(object, name), Map.fetch!(changes, name))
+    end
+
+    case Enum.find(@immutable, changed?) do
       nil -> :ok
-      {name, _value} -> Error.new(:immutable, [Atom.to_string(name)])
+      name -> Error.new(:immutable, [Atom.to_string(name)])
     end
   end
 

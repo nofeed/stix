@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Building with a malformed custom property name reports it at `["custom", name]`, like the other
+  errors about custom properties.
+
+### Fixed
+
+- An attribute named `nil` is an error instead of being ignored.
+- `Stix.V21.Unsupported` says that a type has its own module, instead of asking for that type's
+  properties.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added
