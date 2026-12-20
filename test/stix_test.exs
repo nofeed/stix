@@ -179,7 +179,7 @@ defmodule StixTest do
 
     test "are returned for values that JSON cannot represent" do
       for value <- [{1}, <<255>>] do
-        identity = Identity.new!(name: "ACME", custom: %{"x_acme" => value})
+        identity = %{Identity.new!(name: "ACME") | custom: %{"x_acme" => value}}
         assert {:error, %Error{reason: {:not_encodable, _}}} = Stix.encode(identity)
       end
     end

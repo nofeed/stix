@@ -26,6 +26,7 @@ defmodule Stix.Error do
           | :extension_key
           | :hash
           | :hash_name
+          | :json_value
           | :language
           | :list
           | :map_with_string_keys
@@ -125,6 +126,7 @@ defmodule Stix.Error do
 
   defp expectation(:hash), do: "a hash of the right length and format"
   defp expectation(:hash_name), do: "a hash name of 3-250 letters, digits, hyphens or underscores"
+  defp expectation(:json_value), do: "a JSON value"
   defp expectation(:language), do: "an RFC 5646 language tag"
   defp expectation(:list), do: "a list"
   defp expectation(:map_with_string_keys), do: "a map with string keys"

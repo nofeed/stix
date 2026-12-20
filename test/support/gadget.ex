@@ -13,6 +13,7 @@ defmodule Stix.Gadget do
       active: :boolean,
       kind: {:open_vocab, "malware-type-ov"},
       phases: {:list, {:struct, Stix.V21.KillChainPhase}},
-      hashes: :hashes
+      hashes: :hashes,
+      phase: {:struct, Stix.V21.KillChainPhase}
     ]
 end

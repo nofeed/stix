@@ -2,7 +2,7 @@ defmodule Stix.Identifier do
   @moduledoc """
   STIX identifiers: `<object-type>--<UUID>` (STIX 2.1 section 2.9).
 
-  Generated identifiers use UUIDv4. Validation accepts every RFC 4122 version,
+  Generated identifiers use UUIDv4. Validation accepts every RFC 9562 version,
   because the specification only says that UUIDv4 SHOULD be used.
   """
 
@@ -63,7 +63,7 @@ defmodule Stix.Identifier do
          <<a::binary-8, "-", b::binary-4, "-", version, c::binary-3, "-", variant, d::binary-3,
            "-", e::binary-12>>
        )
-       when version in ?1..?5 and variant in ~c"89abAB" do
+       when version in ?1..?8 and variant in ~c"89abAB" do
     Base.valid16?(a <> b <> c <> d <> e, case: :mixed)
   end
 

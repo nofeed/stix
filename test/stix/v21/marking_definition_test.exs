@@ -56,7 +56,8 @@ defmodule Stix.V21.MarkingDefinitionTest do
           assert_error(Map.put(json, name, value), expected, [name])
         end
 
-        assert {:error, %Error{path: ["name"]}} = V21.decode(Map.delete(json, "name"))
+        assert {:error, %Error{path: ["name"]}} =
+                 MarkingDefinition.new(%{Map.from_struct(V21.decode!(json)) | name: nil})
       end
 
       assert {:error, %Error{path: ["id"]}} =
@@ -65,6 +66,36 @@ defmodule Stix.V21.MarkingDefinitionTest do
                  definition_type: "tlp",
                  definition: %{"tlp" => "red"}
                )
+    end
+
+    test "1.0 without a name is decoded and listed, as it comes from STIX 2.0" do
+      for level <- ~w(white green amber red) do
+        marking = MarkingDefinition.tlp("1.0", level)
+        json = marking |> round_trip() |> Map.delete("name")
+        assert {:ok, %{name: nil} = nameless} = V21.decode(json)
+        assert round_trip(nameless) == json
+        assert Vocabulary.non_suggested(nameless) == [{["name"], marking.name}]
+
+        assert Vocabulary.non_suggested(Bundle.new!(objects: [nameless])) ==
+                 [{["objects", 0, "name"], marking.name}]
+
+        expected = %Error{reason: {:expected, {:const, marking.name}}, path: ["name"]}
+        assert MarkingDefinition.new(Map.from_struct(nameless)) == {:error, expected}
+        assert V21.decode(Map.put(json, "name", "TLP")) == {:error, expected}
+
+        for {key, value} <- [{"created", "2017-01-21T00:00:00.000Z"}, {"id", @id}] do
+          assert {:error, %Error{path: [^key]}} = V21.decode(Map.put(json, key, value))
+        end
+
+        # Its id alone claims the level.
+        untyped = Map.merge(json, %{"definition_type" => "x", "definition" => %{"x" => 1}})
+        assert {:error, %Error{reason: {:expected, {:const, _}}}} = V21.decode(untyped)
+      end
+    end
+
+    test "2.0 needs its name" do
+      json = "2.0" |> MarkingDefinition.tlp("red") |> round_trip() |> Map.delete("name")
+      assert_error(json, {:expected, {:const, "TLP:RED"}}, ["name"])
     end
 
     test "cannot have more standard properties, such as a second level" do
@@ -205,7 +236,7 @@ defmodule Stix.V21.MarkingDefinitionTest do
     end
 
     test "have their own properties" do
-      names = for {name, _, _} <- MarkingDefinition.__properties__(), do: Atom.to_string(name)
+      names = for {_, _, _, key} <- MarkingDefinition.__properties__(), do: key
 
       assert Enum.sort(names) ==
                ~w(created created_by_ref definition definition_type extensions external_references
@@ -299,19 +330,21 @@ defmodule Stix.V21.MarkingDefinitionTest do
       end
     end
 
-    test "use the JSON of Elixir values in custom properties" do
-      new = fn value, selector ->
+    test "use the JSON of Elixir values in a struct that is decoded again" do
+      decode = fn value, selector ->
         marking = %{"lang" => "en", "selectors" => [selector]}
-        Identity.new(name: "A", custom: %{"x_acme" => value}, granular_markings: [marking])
+        identity = Identity.new!(name: "A")
+        V21.decode(%{identity | custom: %{"x_acme" => value}, granular_markings: [marking]})
       end
 
-      assert {:ok, identity} = new.(%{rank: 1}, "x_acme.rank")
+      assert {:ok, identity} = decode.(%{rank: 1}, "x_acme.rank")
       assert round_trip(identity)["x_acme"] == %{"rank" => 1}
 
       assert {:error, %Error{reason: :selects_nothing}} =
-               new.(~U[2020-01-01 00:00:00Z], "x_acme.year")
+               decode.(~U[2020-01-01 00:00:00Z], "x_acme.year")
 
-      assert {:error, %Error{reason: {:not_encodable, _}}} = new.([1 | 2], "x_acme.[1]")
+      assert decode.([1 | 2], "x_acme.[1]") ==
+               {:error, %Error{reason: {:expected, :json_value}, path: ["custom", "x_acme"]}}
     end
 
     test "are checked on objects of other types" do

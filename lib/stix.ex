@@ -27,16 +27,23 @@ defmodule Stix do
 
   An object with a repeated key is an error, because JSON parsers disagree on
   which of the values counts.
+
+  The text, the parsed JSON and the structs are all held in memory, a few times
+  the size of the input. Limit the size of what comes from the network first.
   """
   @spec decode(String.t()) :: {:ok, object()} | {:error, Error.t()}
   def decode(json) when is_binary(json),
     do: with({:ok, value} <- parse(json), do: V21.decode(value))
 
   @doc """
-  Decodes a JSON bundle, leaving out its invalid objects.
+  Decodes JSON, with the option `:mode`.
 
-  Returns the index and the error of each of those; see
-  `Stix.V21.Bundle.decode/2`.
+    * `:strict`, the default, is the same as `decode/1`.
+
+    * `:partial` takes a bundle and leaves out its invalid objects. It returns
+      the index and the error of each of those; see `Stix.V21.Bundle.decode/2`.
+
+  Any other option or mode raises `ArgumentError`.
 
       iex> json = ~s({"type": "bundle", "id": "bundle--5d0092c5-5f74-4287-9642-33f4c354e56d",
       ...>            "objects": [{"type": "identity"}]})
@@ -44,10 +51,16 @@ defmodule Stix do
       iex> {bundle.objects, Exception.message(error)}
       {nil, "objects[0].spec_version: is required"}
   """
-  @spec decode(String.t(), mode: :partial) ::
-          {:ok, V21.Bundle.t(), [{non_neg_integer(), Error.t()}]} | {:error, Error.t()}
-  def decode(json, mode: :partial) when is_binary(json),
-    do: with({:ok, value} <- parse(json), do: V21.Bundle.decode(value, mode: :partial))
+  @spec decode(String.t(), mode: :strict | :partial) ::
+          {:ok, object()}
+          | {:ok, V21.Bundle.t(), [{non_neg_integer(), Error.t()}]}
+          | {:error, Error.t()}
+  def decode(json, opts) when is_binary(json) do
+    case V21.Bundle.mode!(opts) do
+      :strict -> decode(json)
+      :partial -> with {:ok, value} <- parse(json), do: V21.Bundle.decode(value, opts)
+    end
+  end
 
   defp parse(json) do
     case JSON.decode(json, [], object_finish: &finish_object/2) do

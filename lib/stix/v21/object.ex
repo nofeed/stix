@@ -78,12 +78,16 @@ defmodule Stix.V21.Object do
     now = Timestamp.now()
     attributes = Map.new(attributes)
 
-    Schema.new(module, attributes, %{
+    generated = %{
       id: Identifier.generate(struct(module).type),
       created: now,
       # The first version has the same created and modified (section 3.6).
       modified: Map.get(attributes, :created) || now
-    })
+    }
+
+    with {:ok, object} <- Schema.new(module, attributes, generated),
+         :ok <- Schema.check_milliseconds(object, [:created, :modified]),
+         do: {:ok, object}
   end
 
   @spec decode(module(), term()) :: {:ok, struct()} | {:error, Error.t()}
@@ -106,6 +110,8 @@ defmodule Stix.V21.Object do
          attributes = object |> Map.from_struct() |> Map.delete(:modified),
          attributes = Map.merge(attributes, Map.drop(changes, @immutable)),
          {:ok, version} <- Schema.new(module, attributes, %{modified: modified}),
+         # `created` cannot change, so it may be one that was decoded without them.
+         :ok <- Schema.check_milliseconds(version, [:modified]),
          :ok <- check_later(version, object),
          do: {:ok, version}
   end

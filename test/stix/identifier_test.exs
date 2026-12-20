@@ -17,13 +17,13 @@ defmodule Stix.IdentifierTest do
     end
   end
 
-  test "accepts UUID versions 1 to 5 and no others" do
-    for version <- 1..5 do
+  test "accepts UUID versions 1 to 8 and no others" do
+    for version <- 1..8 do
       assert {:ok, "file"} =
                Identifier.type("file--28bb3599-77cd-#{version}a82-a950-b5bc3caf07c4")
     end
 
-    for version <- [0, 6, 7] do
+    for version <- [0, 9, "a"] do
       assert :error = Identifier.type("file--28bb3599-77cd-#{version}a82-a950-b5bc3caf07c4")
     end
   end

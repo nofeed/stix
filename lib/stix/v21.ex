@@ -26,22 +26,43 @@ defmodule Stix.V21 do
     Vulnerability
   }
 
+  # Every type with a module of its own. Expanding the aliases as if inside a
+  # function avoids a compile-time dependency on each module.
+  @modules quote(
+             do: [
+               {"attack-pattern", AttackPattern},
+               {"bundle", Bundle},
+               {"campaign", Campaign},
+               {"identity", Identity},
+               {"indicator", Indicator},
+               {"intrusion-set", IntrusionSet},
+               {"malware", Malware},
+               {"marking-definition", MarkingDefinition},
+               {"relationship", Relationship},
+               {"report", Report},
+               {"sighting", Sighting},
+               {"threat-actor", ThreatActor},
+               {"tool", Tool},
+               {"vulnerability", Vulnerability}
+             ]
+           )
+           |> Macro.expand_literals(%{__ENV__ | function: {:decode, 1}})
+           |> Map.new()
+
   @type t ::
-          AttackPattern.t()
-          | Bundle.t()
-          | Campaign.t()
-          | Identity.t()
-          | Indicator.t()
-          | IntrusionSet.t()
-          | Malware.t()
-          | MarkingDefinition.t()
-          | Relationship.t()
-          | Report.t()
-          | Sighting.t()
-          | ThreatActor.t()
-          | Tool.t()
-          | Unsupported.t()
-          | Vulnerability.t()
+          unquote(
+            Enum.reduce(Map.values(@modules), quote(do: Unsupported.t()), fn module, union ->
+              quote(do: unquote(module).t() | unquote(union))
+            end)
+          )
+
+  @doc false
+  @spec modules() :: %{String.t() => module()}
+  def modules, do: @modules
+
+  @doc false
+  @spec modelled?(String.t()) :: boolean()
+  def modelled?(type), do: is_map_key(@modules, type)
 
   @doc """
   Validates decoded JSON into the struct for its type.
@@ -58,20 +79,10 @@ defmodule Stix.V21 do
     with {:ok, map} <- Schema.checked_map(struct), do: decode(map)
   end
 
-  def decode(%{"type" => "attack-pattern"} = map), do: AttackPattern.decode(map)
-  def decode(%{"type" => "bundle"} = map), do: Bundle.decode(map)
-  def decode(%{"type" => "campaign"} = map), do: Campaign.decode(map)
-  def decode(%{"type" => "identity"} = map), do: Identity.decode(map)
-  def decode(%{"type" => "indicator"} = map), do: Indicator.decode(map)
-  def decode(%{"type" => "intrusion-set"} = map), do: IntrusionSet.decode(map)
-  def decode(%{"type" => "malware"} = map), do: Malware.decode(map)
-  def decode(%{"type" => "marking-definition"} = map), do: MarkingDefinition.decode(map)
-  def decode(%{"type" => "relationship"} = map), do: Relationship.decode(map)
-  def decode(%{"type" => "report"} = map), do: Report.decode(map)
-  def decode(%{"type" => "sighting"} = map), do: Sighting.decode(map)
-  def decode(%{"type" => "threat-actor"} = map), do: ThreatActor.decode(map)
-  def decode(%{"type" => "tool"} = map), do: Tool.decode(map)
-  def decode(%{"type" => "vulnerability"} = map), do: Vulnerability.decode(map)
+  for {type, module} <- @modules do
+    def decode(%{"type" => unquote(type)} = map), do: unquote(module).decode(map)
+  end
+
   def decode(value), do: Unsupported.from_map(value)
 
   @doc "Like `decode/1`, but raises `Stix.Error`."

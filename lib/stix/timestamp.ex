@@ -80,12 +80,26 @@ defmodule Stix.Timestamp do
   """
   @spec compare(t(), t()) :: :lt | :eq | :gt
   def compare(%__MODULE__{} = a, %__MODULE__{} = b) do
-    case {sort_key(a), sort_key(b)} do
-      {key, key} -> :eq
-      {key_a, key_b} when key_a < key_b -> :lt
-      _ -> :gt
+    # Fixed-width UTC text sorts chronologically.
+    cond do
+      a.seconds < b.seconds -> :lt
+      a.seconds > b.seconds -> :gt
+      true -> compare_fractions(a.fraction, b.fraction)
     end
   end
+
+  # As if the shorter one had zeros at its end.
+  defp compare_fractions(same, same), do: :eq
+  defp compare_fractions(<<d, a::binary>>, <<d, b::binary>>), do: compare_fractions(a, b)
+  defp compare_fractions("", <<?0, b::binary>>), do: compare_fractions("", b)
+  defp compare_fractions(<<?0, a::binary>>, ""), do: compare_fractions(a, "")
+  defp compare_fractions(a, b) when a < b, do: :lt
+  defp compare_fractions(_a, _b), do: :gt
+
+  @doc false
+  # Whether it has the precision that `created` and `modified` need.
+  @spec milliseconds?(t()) :: boolean()
+  def milliseconds?(%__MODULE__{fraction: fraction}), do: byte_size(fraction) >= 3
 
   @doc false
   @spec now() :: t()
@@ -108,11 +122,6 @@ defmodule Stix.Timestamp do
     [DateTime.utc_now(:millisecond), next] |> Enum.max(DateTime) |> from_datetime()
   end
 
-  # Fixed-width UTC text sorts chronologically once trailing zeros are dropped.
-  defp sort_key(%__MODULE__{seconds: seconds, fraction: fraction}) do
-    {seconds, String.trim_trailing(fraction, "0")}
-  end
-
   defp fraction("Z"), do: {:ok, ""}
 
   defp fraction("." <> rest) when byte_size(rest) > 1 do
@@ -123,8 +132,10 @@ defmodule Stix.Timestamp do
 
   defp fraction(_rest), do: :error
 
-  defp digits?(<<digit, rest::binary>>) when digit in ?0..?9, do: digits?(rest)
-  defp digits?(rest), do: rest == ""
+  @doc false
+  @spec digits?(binary()) :: boolean()
+  def digits?(<<digit, rest::binary>>) when digit in ?0..?9, do: digits?(rest)
+  def digits?(rest), do: rest == ""
 
   # Leap seconds are only ever inserted at the end of a UTC day.
   defp time?("23:59:60"), do: true

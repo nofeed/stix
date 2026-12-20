@@ -26,11 +26,16 @@ defmodule Stix.V21.Bundle do
     do: Schema.new(__MODULE__, Map.new(attributes), %{id: Stix.Identifier.generate("bundle")})
 
   @doc """
-  Decodes a bundle like `decode/1`, but leaves out its invalid objects.
+  Decodes a bundle, with the option `:mode`.
 
-  Returns each of those with its index in `objects` and the error that
-  `decode/1` would give for it. If none is valid, `objects` is `nil`. A bundle
-  that is invalid for another reason is still an error.
+    * `:strict`, the default, is the same as `decode/1`.
+
+    * `:partial` leaves out the invalid objects. It returns each of those with
+      its index in `objects` and the error that `decode/1` would give for it. If
+      none is valid, `objects` is `nil`. A bundle that is invalid for another
+      reason is still an error.
+
+  Any other option or mode raises `ArgumentError`.
 
   Like `decode/1`, it takes JSON that is already decoded. `Stix.decode/2` takes
   text, and also reports repeated keys.
@@ -49,15 +54,33 @@ defmodule Stix.V21.Bundle do
       iex> Exception.message(error)
       "objects[0].spec_version: is required"
   """
-  @spec decode(term(), mode: :partial) ::
-          {:ok, t(), [{non_neg_integer(), Error.t()}]} | {:error, Error.t()}
-  def decode(%__MODULE__{} = bundle, mode: :partial) do
-    with {:ok, map} <- Schema.checked_map(bundle), do: decode(map, mode: :partial)
+  @spec decode(term(), mode: :strict | :partial) ::
+          {:ok, t()} | {:ok, t(), [{non_neg_integer(), Error.t()}]} | {:error, Error.t()}
+  def decode(value, opts) do
+    case mode!(opts) do
+      :strict -> decode(value)
+      :partial -> decode_partial(value)
+    end
+  end
+
+  @doc false
+  @spec mode!(keyword()) :: :strict | :partial
+  def mode!(opts) do
+    mode = opts |> Keyword.validate!(mode: :strict) |> Keyword.fetch!(:mode)
+
+    if mode in [:strict, :partial],
+      do: mode,
+      else:
+        raise(ArgumentError, "expected :mode to be :strict or :partial, got: #{inspect(mode)}")
+  end
+
+  defp decode_partial(%__MODULE__{} = bundle) do
+    with {:ok, map} <- Schema.checked_map(bundle), do: decode_partial(map)
   end
 
   # `length/1` fails the guard for what is not a proper list.
-  def decode(%{"objects" => [_ | _] = objects} = map, mode: :partial)
-      when is_integer(length(objects)) do
+  defp decode_partial(%{"objects" => [_ | _] = objects} = map)
+       when is_integer(length(objects)) do
     with {:ok, bundle} <- map |> Map.delete("objects") |> decode() do
       # Without the bundle's custom properties, which are already checked.
       alone = %{"type" => "bundle", "id" => bundle.id}
@@ -72,7 +95,7 @@ defmodule Stix.V21.Bundle do
     end
   end
 
-  def decode(value, mode: :partial),
+  defp decode_partial(value),
     do: with({:ok, bundle} <- decode(value), do: {:ok, bundle, []})
 
   @impl true

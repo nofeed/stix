@@ -22,4 +22,18 @@ defmodule Stix.V21.SchemaTest do
     assert Stix.compare_versions!(bigger, gadget) == :gt
     assert_raise ArgumentError, ~r/:size/, fn -> struct!(Gadget, target_ref: ref) end
   end
+
+  test "a single nested struct is checked like those in lists" do
+    attributes = [size: 1, target_ref: Stix.Identifier.generate("tool")]
+    phase = %{"kill_chain_name" => "foo", "phase_name" => "bar"}
+    assert {:ok, %{phase: %KillChainPhase{}}} = Gadget.new([phase: phase] ++ attributes)
+
+    for {name, value, reason} <- [
+          {"severity", 1, :reserved},
+          {"x_acme", {1}, {:expected, :json_value}}
+        ] do
+      assert Gadget.new([phase: Map.put(phase, name, value)] ++ attributes) ==
+               {:error, %Error{reason: reason, path: ["phase", "custom", name]}}
+    end
+  end
 end
