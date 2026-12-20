@@ -198,4 +198,62 @@ defmodule Stix.PatternTest do
                {:ok, {:observation, compare("a", value)}}
     end
   end
+
+  test "encoding adds parentheses where the grouping needs them" do
+    for {tree, text} <- [
+          {{:or, {:and, a(), b()}, c()}, "#{@a} AND #{@b} OR #{@c}"},
+          {{:and, {:or, a(), b()}, c()}, "(#{@a} OR #{@b}) AND #{@c}"},
+          {{:and, a(), {:or, b(), c()}}, "#{@a} AND (#{@b} OR #{@c})"},
+          {{:and, a(), {:and, b(), c()}}, "#{@a} AND (#{@b} AND #{@c})"},
+          {{:or, a(), {:or, b(), c()}}, "#{@a} OR (#{@b} OR #{@c})"}
+        ] do
+      assert Pattern.encode({:observation, tree}) == "[#{text}]"
+    end
+
+    assert Pattern.encode(
+             {:and, {:observation, a()}, {:or, {:observation, b()}, {:observation, c()}}}
+           ) ==
+             "[#{@a}] AND ([#{@b}] OR [#{@c}])"
+  end
+
+  test "encoding quotes the property names that are not words" do
+    assert Pattern.encode(
+             {:observation,
+              {:compare, {"a-b", ["x_1", "AND", "a b", "", "é", "it's"]}, :eq, "\\"}}
+           ) ==
+             "[a-b:x_1.'AND'.'a b'.''.'é'.'it\\'s' = '\\\\']"
+  end
+
+  test "encoding rejects object types that a pattern cannot hold" do
+    for type <- ["", "a b", "1a", "AND", "a:b", "'a'", " a"] do
+      assert_raise ArgumentError, fn ->
+        Pattern.encode({:observation, {:compare, {type, ["a"]}, :eq, "1"}})
+      end
+    end
+  end
+
+  # Patterns as `parse/1` returns them: OR of ANDs, each grouped from the left.
+  defp joined(operand) do
+    map(
+      list_of(list_of(operand, min_length: 1, max_length: 3), min_length: 1, max_length: 3),
+      fn alternatives -> alternatives |> Enum.map(&left(&1, :and)) |> left(:or) end
+    )
+  end
+
+  defp left([first | rest], tag), do: Enum.reduce(rest, first, &{tag, &2, &1})
+
+  property "parsing reads back what encoding writes" do
+    name = one_of([member_of(~w(a b_1 AND x-y)), string(:utf8)])
+
+    comparison =
+      map(
+        {member_of(~w(file url x a-b _1)), list_of(name, min_length: 1, max_length: 3),
+         string(:utf8)},
+        fn {type, path, value} -> {:compare, {type, path}, :eq, value} end
+      )
+
+    check all pattern <- joined(map(joined(comparison), &{:observation, &1})) do
+      assert pattern |> Pattern.encode() |> Pattern.parse() == {:ok, pattern}
+    end
+  end
 end

@@ -23,6 +23,8 @@ defmodule Stix.Pattern do
       iex> {error.reason, error.position}
       {{:unsupported, :until_1_0}, 11}
 
+  `encode/1` writes a pattern back as text.
+
   Decoding and building an indicator do not parse its pattern.
   """
 
@@ -66,6 +68,66 @@ defmodule Stix.Pattern do
         {:error, %Error{reason: reason, position: byte_size(text) - byte_size(at)}}
     end
   end
+
+  @doc """
+  Writes a pattern as text that `parse/1` reads back as the same pattern.
+
+      iex> Stix.Pattern.encode(
+      ...>   {:and,
+      ...>    {:observation, {:compare, {"file", ["hashes", "SHA-256"]}, :eq, "ab"}},
+      ...>    {:observation,
+      ...>     {:or,
+      ...>      {:compare, {"url", ["value"]}, :eq, "it's"},
+      ...>      {:compare, {"url", ["value"]}, :eq, "c"}}}}
+      ...> )
+      "[file:hashes.'SHA-256' = 'ab'] AND [url:value = 'it\\\\'s' OR url:value = 'c']"
+
+  Parentheses group an `OR` inside an `AND`, and an operation on the right of the
+  same operation. The text is then a valid pattern, but `parse/1` does not read
+  parentheses until version 1.0.
+
+  Raises `ArgumentError` for an object type that a pattern cannot hold.
+  """
+  @spec encode(t()) :: String.t()
+  def encode(pattern), do: pattern |> expression() |> IO.iodata_to_binary()
+
+  defp expression({:observation, comparison}), do: ["[", expression(comparison), "]"]
+
+  defp expression({:compare, {type, [_ | _] = path}, :eq, value}),
+    do: [
+      object_type!(type),
+      ":",
+      Enum.map_intersperse(path, ".", &property/1),
+      " = ",
+      text(value)
+    ]
+
+  defp expression({:and, left, right}),
+    do: [grouped(left, [:or]), " AND ", grouped(right, [:or, :and])]
+
+  defp expression({:or, left, right}), do: [grouped(left, []), " OR ", grouped(right, [:or])]
+
+  defp grouped(operand, tags) do
+    if elem(operand, 0) in tags,
+      do: ["(", expression(operand), ")"],
+      else: expression(operand)
+  end
+
+  defp object_type!(type) do
+    case object_type(type) do
+      {:ok, {_, ^type}, ""} -> type
+      _other -> raise ArgumentError, "a pattern cannot hold the object type #{inspect(type)}"
+    end
+  end
+
+  # Names that the parser reads as words are written bare, the others quoted.
+  defp property(name) do
+    if match?({:ok, {:word, ^name}, ""}, expect(name, &property?/1, [])),
+      do: name,
+      else: text(name)
+  end
+
+  defp text(value), do: ["'", String.replace(value, ["\\", "'"], &("\\" <> &1)), "'"]
 
   # The same rules hold inside and between the brackets.
   defp alternatives(text, operand),

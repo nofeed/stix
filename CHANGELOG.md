@@ -29,7 +29,8 @@ validated: `domain-name`, `email-addr`, `file`, `ipv4-addr`, `ipv6-addr` and `ur
 - Observables with `defanged: true` can have any text as their `value`, such as
   `hxxps://example[.]com`.
 - `Stix.Pattern.parse/1` parses patterns made of `=` comparisons with text, `AND` and `OR`. The
-  rest of the language is the error `{:unsupported, :until_1_0}`.
+  rest of the language is the error `{:unsupported, :until_1_0}`. `Stix.Pattern.encode/1` writes
+  them back as text.
 - `Stix.Error` has a `position`, which is only set for errors in patterns.
 
 ## [0.2.1] - 2026-12-20

@@ -208,6 +208,11 @@ defmodule Stix.V21.ObservablesTest do
                "é é",
                "é\u00A0.b",
                "é\u0085",
+               "http://bücher.example",
+               "bü/cher.example",
+               "a@ü.example",
+               "ü:8080.example",
+               "ü<script>.com",
                @long <> "a",
                "#{@long}.#{@long}.#{@long}.#{String.duplicate("a", 62)}"
              ]},

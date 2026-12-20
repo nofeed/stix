@@ -88,6 +88,9 @@ pattern  #=> {:observation, {:compare, {"ipv4-addr", ["value"]}, :eq, "198.51.10
 
 {:error, error} = Stix.Pattern.parse("[file:size > 10]")
 {error.reason, error.position}  #=> {{:unsupported, :until_1_0}, 11}
+
+Stix.Pattern.encode({:observation, {:compare, {"url", ["value"]}, :eq, "it's"}})
+#=> "[url:value = 'it\\'s']"
 ```
 
 `new/1`, `decode/1` and `Stix.new_version/2` validate. Updating a struct directly does not;
