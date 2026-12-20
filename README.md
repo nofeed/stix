@@ -6,7 +6,8 @@ intelligence.
 
 It covers attack patterns, campaigns, identities, indicators, intrusion sets, malware, reports,
 threat actors, tools, vulnerabilities, relationships, sightings, marking definitions (with TLP 1.0
-and 2.0) and bundles. Other object types are read and written without loss, but not validated.
+and 2.0) and bundles. Other object types are read and written without loss, but their content is
+not validated, except for granular markings.
 
 Requires Elixir 1.20 or later. It has no runtime dependencies.
 
@@ -17,7 +18,7 @@ Add `stix` to the dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:stix, "~> 0.1.0"}
+    {:stix, "~> 0.2.0"}
   ]
 end
 ```
@@ -98,8 +99,6 @@ models one, its objects get their own struct, so code that matches on `Unsupport
 
 ## Roadmap
 
-- **0.2**: campaigns, intrusion sets, reports, tools and vulnerabilities; marking definitions with
-  TLP 1.0 and 2.0, and checks of granular marking targets; partial decoding of bundles.
 - **0.3**: addresses, domain names, URLs and files as cyber-observables, with deterministic UUIDv5
   identifiers; simple patterns.
 - **0.4**: extension definitions, and validation of custom properties against them; custom object

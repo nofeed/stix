@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
 ### Breaking
 
 These types no longer decode to `Stix.V21.Unsupported`, but to their own struct, and are fully
@@ -46,5 +48,6 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/nofeed/stix/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nofeed/stix/releases/tag/v0.1.0
