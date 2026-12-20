@@ -118,6 +118,31 @@ defmodule Stix.V21.BundleTest do
     end
   end
 
+  describe "decoding options" do
+    @json %{"type" => "bundle", "id" => "bundle--#{@uuid}", "objects" => [1]}
+
+    test "are strict unless the mode is partial" do
+      for json <- [Map.delete(@json, "objects"), @json, minimal("identity"), 1],
+          opts <- [[], [mode: :strict]] do
+        assert Bundle.decode(json, opts) == Bundle.decode(json)
+        text = JSON.encode!(json)
+        assert Stix.decode(text, opts) == Stix.decode(text)
+        assert {Stix.decode("{", opts), opts} == {Stix.decode("{"), opts}
+      end
+    end
+
+    test "raise when they are unknown, also if the data is invalid" do
+      for decode <- [&Bundle.decode(@json, &1), &Stix.decode("{", &1)] do
+        assert_raise ArgumentError, ~r/unknown keys \[:types\]/, fn -> decode.(types: []) end
+
+        for mode <- [:other, nil, "partial"] do
+          message = "expected :mode to be :strict or :partial, got: #{inspect(mode)}"
+          assert_raise ArgumentError, message, fn -> decode.(mode: mode) end
+        end
+      end
+    end
+  end
+
   test "a bundle is not a STIX Object" do
     inner = Bundle.new!([])
 
@@ -151,7 +176,7 @@ defmodule Stix.V21.BundleTest do
     types =
       for module <- modules,
           Code.ensure_loaded?(module) and function_exported?(module, :__properties__, 0),
-          {:type, :required, {:const, type}} <- module.__properties__(),
+          {:type, :required, {:const, type}, _key} <- module.__properties__(),
           module != Stix.Gadget,
           do: type
 

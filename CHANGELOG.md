@@ -6,6 +6,34 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
+### Fixed
+
+- The reserved property name is `phone_numbers`, as in the OASIS schemas, not `phone_number`.
+  Building with `phone_numbers` in `custom` is now an error, and `phone_number` is accepted.
+- Building with a `DateTime` without milliseconds for `created` or `modified` writes it with
+  three sub-second digits, such as `.000`, instead of being an error.
+- Building with a value that is not JSON in custom properties, extensions or the `definition` of a
+  marking is an error, `{:expected, :json_value}`, at the value's path. Before, such an object
+  could not be encoded, or was different when decoded: atoms, atom keys, tuples and structs
+  such as `DateTime` have to be converted first.
+- Building a `Stix.V21.Unsupported` with the type `action`, which STIX reserves, is an error.
+
+### Changed
+
+- Decoding accepts `created` and `modified` with less than millisecond precision, and
+  `Stix.V21.Vocabulary.non_suggested/1` lists them. Building with them is still an error.
+- Decoding accepts TLP 1.0 markings without `name`, as in STIX 2.0, and
+  `Stix.V21.Vocabulary.non_suggested/1` lists the missing name. Building them is still an error.
+- Identifiers can have UUID versions 1 to 8, not only 1 to 5. Generated ones are still version 4.
+- `Stix.decode/2` and `Stix.V21.Bundle.decode/2` take any valid options: `mode: :strict`, the
+  default, or `mode: :partial`. Unknown options and modes raise `ArgumentError` instead of
+  `FunctionClauseError`.
+- Validating a struct again reports a value that cannot be encoded as `{:expected, :json_value}`,
+  at its path, if the object has granular markings. It was `{:not_encodable, _}` without a path.
+- Decoding is about 20% faster.
+
 ## [0.2.0] - 2026-12-20
 
 ### Breaking
@@ -48,6 +76,7 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/nofeed/stix/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/nofeed/stix/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nofeed/stix/releases/tag/v0.1.0

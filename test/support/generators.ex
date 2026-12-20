@@ -18,8 +18,8 @@ defmodule Stix.Generators do
   @spec json_object(module()) :: StreamData.t(map())
   def json_object(module) do
     properties = module.__properties__()
-    required = for {name, :required, type} <- properties, into: %{}, do: entry(name, type)
-    optional = for {name, :optional, type} <- properties, into: %{}, do: entry(name, type)
+    required = for {_, :required, type, key} <- properties, into: %{}, do: {key, value(type)}
+    optional = for {_, :optional, type, key} <- properties, into: %{}, do: {key, value(type)}
 
     gen all required <- fixed_map(required),
             optional <- optional_map(optional),
@@ -37,8 +37,6 @@ defmodule Stix.Generators do
     end
   end
 
-  defp entry(name, type), do: {Atom.to_string(name), value(type)}
-
   defp value({:const, value}), do: constant(value)
   defp value({:list, type}), do: list_of(value(type), min_length: 1, max_length: 3)
   defp value({:integer, range}), do: integer(range)
@@ -51,7 +49,7 @@ defmodule Stix.Generators do
   defp value(:string), do: text()
   defp value(:boolean), do: boolean()
   defp value(:timestamp), do: timestamp()
-  defp value(:millisecond_timestamp), do: timestamp(3..12)
+  defp value(:millisecond_timestamp), do: timestamp()
   defp value(:language), do: member_of(["en", "de-CH", "zh-Hant-TW"])
   defp value(:relationship_type), do: string([?a..?z, ?0..?9, ?-], min_length: 1)
 

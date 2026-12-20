@@ -20,6 +20,18 @@ defmodule Stix.V21.Unsupported do
   alias Stix.V21
   alias Stix.V21.{GranularMarking, Property, Schema}
 
+  @doc """
+  Builds and validates an object of a type without a module of its own.
+
+  Attribute names are atoms: `type`, `id` and `custom`, a map with string keys.
+  The type cannot be `action`, which STIX reserves.
+  """
+  def new(attributes) do
+    with {:ok, object} <- Schema.new(__MODULE__, Map.new(attributes)) do
+      if object.type == "action", do: Error.new(:reserved, ["type"]), else: {:ok, object}
+    end
+  end
+
   @impl true
   def decode(%_{} = struct) do
     with {:ok, map} <- Schema.checked_map(struct), do: decode(map)
@@ -27,11 +39,9 @@ defmodule Stix.V21.Unsupported do
 
   def decode(value) do
     with {:ok, object} <- from_map(value) do
-      # `Stix.V21` knows which types have their own module.
-      case V21.decode(%{"type" => object.type, "id" => object.id}) do
-        {:ok, %__MODULE__{}} -> {:ok, object}
-        _other -> Error.new({:expected, :unsupported_type}, ["type"])
-      end
+      if V21.modelled?(object.type),
+        do: Error.new({:expected, :unsupported_type}, ["type"]),
+        else: {:ok, object}
     end
   end
 

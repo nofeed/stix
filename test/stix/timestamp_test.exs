@@ -51,6 +51,20 @@ defmodule Stix.TimestampTest do
       expected = if i < j, do: :lt, else: if(i == j, do: :eq, else: :gt)
       assert Timestamp.compare(a, b) == expected
     end
+
+    for {a, b, expected} <- [
+          {"", "0", :eq},
+          {"1", "100", :eq},
+          {"010", "01", :eq},
+          {"1", "1001", :lt},
+          {"", "001", :lt},
+          {"2", "19", :gt}
+        ] do
+      timestamp = &%Timestamp{seconds: "2016-01-20T12:31:12", fraction: &1}
+      opposite = %{lt: :gt, eq: :eq, gt: :lt}[expected]
+      assert Timestamp.compare(timestamp.(a), timestamp.(b)) == expected
+      assert Timestamp.compare(timestamp.(b), timestamp.(a)) == opposite
+    end
   end
 
   test "convert from other time zones' UTC instant" do

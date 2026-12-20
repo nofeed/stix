@@ -10,9 +10,10 @@ defmodule Stix.V21.Schema do
   alias Stix.{Error, Timestamp}
   alias Stix.V21.Property
 
-  @reserved ~w(severity username phone_number action)
+  @reserved ~w(severity username phone_numbers action)
 
-  @type property :: {atom(), :required | :optional, Property.type()}
+  @typedoc "The last element is the name in JSON."
+  @type property :: {atom(), :required | :optional, Property.type(), String.t()}
 
   @callback __properties__() :: [property()]
   @callback decode(term()) :: {:ok, struct()} | {:error, Error.t()}
@@ -88,12 +89,13 @@ defmodule Stix.V21.Schema do
     with :ok <- check_attribute_names(module, attributes),
          {:ok, map} <- module |> struct(generated) |> struct(present) |> checked_map(),
          {:ok, built} <- module.decode(map),
+         :ok <- check_json_values(built),
          :ok <- check_reserved(built),
          do: {:ok, built}
   end
 
   defp check_attribute_names(module, attributes) do
-    known = [:custom | for({name, _, _} <- module.__properties__(), do: name)]
+    known = [:custom | for({name, _, _, _} <- module.__properties__(), do: name)]
 
     case Map.keys(attributes) -- known do
       [] -> :ok
@@ -120,13 +122,17 @@ defmodule Stix.V21.Schema do
   end
 
   def decode(module, %{} = map) do
-    properties = module.__properties__()
-    custom = Map.drop(map, for({name, _, _} <- properties, do: Atom.to_string(name)))
+    properties =
+      for {name, presence, type, key} <- module.__properties__(),
+          presence == :required or is_map_key(map, key),
+          do: {key, {name, type, Map.fetch(map, key)}}
+
+    custom = Map.drop(map, for({key, _property} <- properties, do: key))
 
     with :ok <- check_string_keys(map),
-         {:ok, fields} <- cast_properties(properties, map),
+         {:ok, fields} <- Property.collect(properties, &cast_property/1),
          :ok <- check_custom_names(module, custom),
-         struct = struct!(module, [{:custom, custom} | fields]),
+         struct = Map.merge(module.__struct__(), Map.new([{:custom, custom} | fields])),
          :ok <- module.validate(struct) do
       {:ok, struct}
     end
@@ -194,36 +200,65 @@ defmodule Stix.V21.Schema do
     end
   end
 
-  defp cast_properties(properties, map) do
-    properties
-    |> Enum.map(fn {name, presence, type} ->
-      key = Atom.to_string(name)
-      {key, {name, presence, type, Map.fetch(map, key)}}
-    end)
-    |> Property.collect(&cast_property/1)
-  end
+  defp cast_property({_name, _type, :error}), do: Error.new(:required)
 
-  defp cast_property({_name, :required, _type, :error}), do: Error.new(:required)
-  defp cast_property({name, :optional, _type, :error}), do: {:ok, {name, nil}}
-
-  defp cast_property({name, _presence, type, {:ok, value}}),
+  defp cast_property({name, type, {:ok, value}}),
     do: with({:ok, value} <- Property.cast(type, value), do: {:ok, {name, value}})
 
-  defp check_reserved(%module{custom: custom} = struct) do
-    nested =
-      for {name, _presence, {:list, {:struct, type}}} when type != Stix.V21 <-
+  # `created` and `modified` need milliseconds (section 3.2). Only building checks
+  # it, because others may write less.
+  @spec check_milliseconds(struct(), [atom()]) :: :ok | {:error, Error.t()}
+  def check_milliseconds(struct, names) do
+    case Enum.find(names, &(not Timestamp.milliseconds?(Map.fetch!(struct, &1)))) do
+      nil -> :ok
+      name -> Error.new({:expected, :millisecond_timestamp}, [Atom.to_string(name)])
+    end
+  end
+
+  # What a validated struct can still have that is not JSON: the values of custom
+  # properties, extensions and definitions.
+  @spec check_json_values(struct()) :: :ok | {:error, Error.t()}
+  def check_json_values(%module{custom: custom} = struct) do
+    open =
+      for {name, _presence, type, key} when type in [:extensions, :object] <-
             module.__properties__(),
-          values = Map.fetch!(struct, name),
-          do: {Atom.to_string(name), Enum.with_index(values, &{&2, &1})}
+          do: {key, Map.fetch!(struct, name)}
 
+    with {:ok, _} <-
+           Property.collect([{"custom", custom} | open], &Property.cast(:json_value, &1)),
+         do: check_nested(struct, fn _type, nested -> check_json_values(nested) end)
+  end
+
+  defp check_reserved(%module{custom: custom} = struct) do
     with :ok <- check_names(custom, reserved(module), :reserved),
-         {:ok, _nested} <- Property.collect(nested, &collect_reserved/1),
-         do: :ok
+         do: check_nested(struct, &check_reserved/2)
   end
 
-  defp collect_reserved(values) do
-    Property.collect(values, &with(:ok <- check_reserved(&1), do: {:ok, &1}))
+  # The objects of a bundle may be someone else's.
+  defp check_reserved(Stix.V21, _object), do: :ok
+  defp check_reserved(_type, struct), do: check_reserved(struct)
+
+  # Runs `check` on the type and the value of every nested struct.
+  defp check_nested(%module{} = struct, check) do
+    nested =
+      for {name, _presence, type, key} <- module.__properties__(),
+          value = Map.fetch!(struct, name),
+          not is_nil(value),
+          do: {key, {type, value}}
+
+    with {:ok, _nested} <- Property.collect(nested, &check_value(&1, check)), do: :ok
   end
+
+  defp check_value({{:list, type}, values}, check) do
+    values
+    |> Enum.with_index(&{&2, {type, &1}})
+    |> Property.collect(&check_value(&1, check))
+  end
+
+  defp check_value({{:struct, type}, struct}, check),
+    do: with(:ok <- check.(type, struct), do: {:ok, struct})
+
+  defp check_value({_type, value}, _check), do: {:ok, value}
 
   defp check_names(custom, forbidden, reason) do
     case Enum.find(forbidden, &is_map_key(custom, &1)) do
@@ -255,23 +290,23 @@ defmodule Stix.V21.Schema do
   def properties(opts) do
     for presence <- [:required, :optional],
         {name, type} <- Keyword.get(opts, presence, []),
-        do: {name, presence, type}
+        do: {name, presence, type, Atom.to_string(name)}
   end
 
   @spec enforced([property()]) :: [atom()]
   def enforced(properties) do
-    for {name, :required, type} <- properties, default(type) == nil, do: name
+    for {name, :required, type, _key} <- properties, default(type) == nil, do: name
   end
 
   @spec fields([property()]) :: keyword()
   def fields(properties) do
-    for({name, _presence, type} <- properties, do: {name, default(type)}) ++ [custom: %{}]
+    for({name, _presence, type, _key} <- properties, do: {name, default(type)}) ++ [custom: %{}]
   end
 
   @spec typespec([property()]) :: Macro.t()
   def typespec(properties) do
     fields =
-      for {name, presence, type} <- properties do
+      for {name, presence, type, _key} <- properties do
         case presence do
           :required -> {name, Property.typespec(type)}
           :optional -> {name, quote(do: unquote(Property.typespec(type)) | nil)}

@@ -6,8 +6,8 @@ defmodule Stix.V21.Vocabulary do
   `non_suggested/1` to find them.
   """
 
-  alias Stix.Error
-  alias Stix.V21.Schema
+  alias Stix.{Error, Timestamp}
+  alias Stix.V21.{MarkingDefinition, Schema}
 
   @doc """
   Returns the suggested values of a vocabulary. Raises if there is none by that name.
@@ -162,9 +162,16 @@ defmodule Stix.V21.Vocabulary do
   Lists the terms of an object that its vocabularies do not suggest, including
   custom hash names, each with its path.
 
-  Custom properties with a name that STIX reserves are listed too. They cannot
-  be built, but decoding keeps them. The path of a name ends with that name, as
-  in `["custom", "severity"]` or `["hashes", "x_foo"]`.
+  It also lists what decoding accepts but `new/1` does not:
+
+    * Custom properties with a name that STIX reserves. The path of a name ends
+      with that name, as in `["custom", "severity"]` or `["hashes", "x_foo"]`.
+
+    * `created` and `modified` with less than millisecond precision, as in
+      `{["created"], "2016-04-06T20:03:00Z"}`.
+
+    * The published name of a TLP 1.0 marking that has no `name`, as in
+      `{["name"], "TLP:WHITE"}`.
 
       iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME", sectors: ["energy", "space"])
       iex> Stix.V21.Vocabulary.non_suggested(identity)
@@ -178,16 +185,27 @@ defmodule Stix.V21.Vocabulary do
           do: {["custom", name], name}
 
     terms =
-      for {name, _presence, type} <- module.__properties__(),
+      for {name, _presence, type, key} <- module.__properties__(),
           value = Map.fetch!(struct, name),
+          not is_nil(value),
           {path, term} <- walk(type, value),
-          do: {[Atom.to_string(name) | path], term}
+          do: {[key | path], term}
 
-    terms ++ reserved
+    terms ++ missing_name(struct) ++ reserved
   end
+
+  defp missing_name(%{type: "marking-definition"} = marking) do
+    name = MarkingDefinition.missing_name(marking)
+    if name, do: [{["name"], name}], else: []
+  end
+
+  defp missing_name(_struct), do: []
 
   defp walk({:open_vocab, name}, term), do: if(term in values(name), do: [], else: [{[], term}])
   defp walk({:struct, _module}, struct), do: non_suggested(struct)
+
+  defp walk(:millisecond_timestamp, timestamp),
+    do: if(Timestamp.milliseconds?(timestamp), do: [], else: [{[], to_string(timestamp)}])
 
   defp walk(:hashes, hashes),
     do: for(name <- Map.keys(hashes) -- values("hash-algorithm-ov"), do: {[name], name})

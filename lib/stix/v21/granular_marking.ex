@@ -28,21 +28,27 @@ defmodule Stix.V21.GranularMarking do
   def check_selectors(_object, nil), do: :ok
 
   def check_selectors(object, markings) do
-    with {:ok, text} <- Schema.encode(object) do
-      # Lists become tuples, to find each index in constant time.
-      {json, _acc, ""} =
-        JSON.decode(text, [], array_finish: &{&1 |> Enum.reverse() |> List.to_tuple(), &2})
+    case Schema.encode(object) do
+      {:ok, text} -> check_json(text, markings)
+      # This says which value cannot be encoded.
+      {:error, _error} -> Schema.check_json_values(object)
+    end
+  end
 
-      invalid =
-        for {marking, i} <- Enum.with_index(markings),
-            {selector, j} <- Enum.with_index(marking.selectors),
-            not selects?(json, String.split(selector, ".")),
-            do: ["granular_markings", i, "selectors", j]
+  defp check_json(text, markings) do
+    # Lists become tuples, to find each index in constant time.
+    {json, _acc, ""} =
+      JSON.decode(text, [], array_finish: &{&1 |> Enum.reverse() |> List.to_tuple(), &2})
 
-      case invalid do
-        [] -> :ok
-        [path | _] -> Error.new(:selects_nothing, path)
-      end
+    invalid =
+      for {marking, i} <- Enum.with_index(markings),
+          {selector, j} <- Enum.with_index(marking.selectors),
+          not selects?(json, String.split(selector, ".")),
+          do: ["granular_markings", i, "selectors", j]
+
+    case invalid do
+      [] -> :ok
+      [path | _] -> Error.new(:selects_nothing, path)
     end
   end
 

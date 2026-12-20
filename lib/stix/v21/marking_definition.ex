@@ -91,8 +91,28 @@ defmodule Stix.V21.MarkingDefinition do
   """
   def new(attributes) do
     generated = %{id: Identifier.generate("marking-definition"), created: Timestamp.now()}
-    Schema.new(__MODULE__, Map.new(attributes), generated)
+
+    with {:ok, marking} <- Schema.new(__MODULE__, Map.new(attributes), generated),
+         :ok <- Schema.check_milliseconds(marking, [:created]),
+         :ok <- check_name(marking, missing_name(marking)),
+         do: {:ok, marking}
   end
+
+  defp check_name(_marking, nil), do: :ok
+  defp check_name(_marking, name), do: Error.new({:expected, {:const, name}}, ["name"])
+
+  @doc false
+  # The published name, if this is a TLP 1.0 marking without it. Such markings
+  # come from STIX 2.0, where they had no name.
+  @spec missing_name(t()) :: String.t() | nil
+  def missing_name(%__MODULE__{name: nil} = marking) do
+    case claimed_tlp(marking) do
+      {{"1.0", level} = tlp, _path} when is_map_key(@tlp, tlp) -> tlp_name(level)
+      _other -> nil
+    end
+  end
+
+  def missing_name(%__MODULE__{}), do: nil
 
   @impl true
   def validate(%__MODULE__{} = marking) do
@@ -141,7 +161,8 @@ defmodule Stix.V21.MarkingDefinition do
 
   defp check_tlp(marking, {{version, level}, _path}) when is_map_key(@tlp, {version, level}) do
     # Custom properties are kept, as on any object.
-    published = version |> tlp(level) |> Map.from_struct() |> Map.delete(:custom)
+    ignored = if missing_name(marking), do: [:custom, :name], else: [:custom]
+    published = version |> tlp(level) |> Map.from_struct() |> Map.drop(ignored)
 
     case Enum.find(published, fn {name, value} ->
            not matches?(Map.fetch!(marking, name), value)

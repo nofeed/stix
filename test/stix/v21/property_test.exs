@@ -93,7 +93,22 @@ defmodule Stix.V21.PropertyTest do
       assert_error(json, {:only_one_of, ["lang", "marking_ref"]}, ["granular_markings", 0])
     end
 
-    for selector <- ["", "[0]", "labels[0]", "labels.[x]", "labels.", "labels.[-1]"] do
+    for selector <- [
+          "",
+          "[0]",
+          "labels[0]",
+          "labels.[x]",
+          "labels.",
+          "labels.[-1]",
+          "labels.[]",
+          "labels.[1",
+          "labels.[1]]",
+          "labels..a",
+          "Labels",
+          "1a",
+          "a-b",
+          "name\n"
+        ] do
       json = marking.(%{"lang" => "de", "selectors" => ["name", selector]})
       assert_error(json, {:expected, :selector}, ["granular_markings", 0, "selectors", 1])
     end
@@ -109,7 +124,7 @@ defmodule Stix.V21.PropertyTest do
     assert {:ok, object} = V21.decode(json)
     assert round_trip(object) == json
 
-    for key <- ["extension-definition--1", "rank", "X-ext"] do
+    for key <- ["extension-definition--1", "rank", "X-ext", "-ext", "a_b-ext", "a-ext\n"] do
       assert {:error, %Error{path: ["extensions", ^key]}} =
                V21.decode(Map.put(json, "extensions", %{key => %{}}))
     end
@@ -124,6 +139,15 @@ defmodule Stix.V21.PropertyTest do
 
     for lang <- ["", "e", "en_US", "en-", "english-language-of-sorts", "en-x"] do
       assert_error(Map.put(json, "lang", lang), {:expected, :language}, ["lang"])
+    end
+  end
+
+  test "relationship types" do
+    json = &Map.put(minimal("relationship"), "relationship_type", &1)
+    for type <- ["a", "-", "derived-from", "1"], do: assert({:ok, _} = V21.decode(json.(type)))
+
+    for type <- ["", "Uses", "a_b", "a b", "uses\n", "é", 1] do
+      assert_error(json.(type), {:expected, :relationship_type}, ["relationship_type"])
     end
   end
 

@@ -14,6 +14,7 @@ defmodule Stix.V21.Property do
           | :hashes
           | :extensions
           | :object
+          | :json_value
           | :selector
           | :relationship_type
           | {:const, String.t()}
@@ -54,16 +55,27 @@ defmodule Stix.V21.Property do
     end
   end
 
+  # `length/1` fails the guard for an improper list.
+  def cast(:json_value = type, [_ | _] = values) when is_integer(length(values)),
+    do: cast({:list, type}, values)
+
+  def cast(:json_value = type, %{} = value) do
+    if Enum.all?(Map.keys(value), &valid?(:string, &1)),
+      do: with({:ok, _} <- collect(Map.to_list(value), &cast(type, &1)), do: {:ok, value}),
+      else: Error.new({:expected, type})
+  end
+
   def cast(:timestamp, %Timestamp{} = value), do: {:ok, value}
   def cast(:timestamp, %DateTime{} = value), do: Timestamp.from_datetime(value)
   def cast(:timestamp, value), do: Timestamp.parse(value)
 
-  def cast(:millisecond_timestamp = type, value) do
-    case cast(:timestamp, value) do
-      {:ok, %{fraction: <<_::binary-3, _::binary>>} = timestamp} -> {:ok, timestamp}
-      _ -> Error.new({:expected, type})
-    end
-  end
+  def cast(:millisecond_timestamp = type, %DateTime{microsecond: {value, precision}} = datetime)
+      when precision < 3,
+      do: cast(type, %{datetime | microsecond: {value, 3}})
+
+  # Less precise ones are accepted here, and rejected when building.
+  def cast(:millisecond_timestamp = type, value),
+    do: with({:error, _error} <- cast(:timestamp, value), do: Error.new({:expected, type}))
 
   def cast(type, value) do
     if valid?(type, value), do: {:ok, value}, else: Error.new({:expected, type})
@@ -89,7 +101,28 @@ defmodule Stix.V21.Property do
 
   # Custom property names (section 3.1).
   @spec name?(String.t()) :: boolean()
-  def name?(name), do: name =~ ~r/\A[a-z][a-z0-9_]{2,249}\z/
+  def name?(<<first, rest::binary>>) when first in ?a..?z and byte_size(rest) in 2..249,
+    do: name_chars?(rest)
+
+  def name?(_name), do: false
+
+  # Binary matching, because a regular expression is much slower.
+  defp name_chars?(<<char, rest::binary>>)
+       when char in ?a..?z or char in ?0..?9 or char == ?_,
+       do: name_chars?(rest)
+
+  defp name_chars?(rest), do: rest == ""
+
+  defp slug_chars?(<<char, rest::binary>>) when char in ?a..?z or char in ?0..?9 or char == ?-,
+    do: slug_chars?(rest)
+
+  defp slug_chars?(rest), do: rest == ""
+
+  defp key_chars?(<<char, rest::binary>>)
+       when char in ?a..?z or char in ?A..?Z or char in ?0..?9 or char in ~c"_-",
+       do: key_chars?(rest)
+
+  defp key_chars?(rest), do: rest == ""
 
   # The typespec of a property, as quoted code.
   @spec typespec(type()) :: Macro.t()
@@ -108,6 +141,10 @@ defmodule Stix.V21.Property do
   defp valid?({:const, expected}, value), do: value == expected
   defp valid?(:string, value), do: is_binary(value) and String.valid?(value)
   defp valid?(:boolean, value), do: is_boolean(value)
+
+  defp valid?(:json_value, value),
+    do: is_number(value) or value in [nil, true, false, []] or valid?(:string, value)
+
   defp valid?({:integer, range}, value), do: is_integer(value) and value in range
 
   defp valid?({:identifier, constraint}, value) do
@@ -124,16 +161,22 @@ defmodule Stix.V21.Property do
 
   # `URI.new/1` does not check percent-encoding.
   defp format?(:url, value) do
+    [_before | escapes] = :binary.split(value, "%", [:global])
+
     match?({:ok, %URI{scheme: <<_, _::binary>>}}, URI.new(value)) and
-      not (value =~ ~r/%(?![0-9a-fA-F]{2})/)
+      Enum.all?(escapes, &escape?/1)
   end
 
-  defp format?(:relationship_type, value), do: value =~ ~r/\A[a-z0-9-]+\z/
+  defp format?(:relationship_type, value), do: value != "" and slug_chars?(value)
 
   # Section 7.2.3: property names, dictionary keys and `[n]` indexes joined by dots.
   # Indexes have at most nine digits, because huge ones cannot be parsed.
-  defp format?(:selector, value),
-    do: value =~ ~r/\A[a-z][a-z0-9_]*(\.([a-zA-Z0-9_-]+|\[[0-9]{1,9}\]))*\z/
+  defp format?(:selector, value) do
+    [name | components] = String.split(value, ".")
+
+    match?(<<first, _::binary>> when first in ?a..?z, name) and name_chars?(name) and
+      Enum.all?(components, &component?/1)
+  end
 
   # A well-formed RFC 5646 language tag.
   defp format?(:language, value) do
@@ -151,9 +194,19 @@ defmodule Stix.V21.Property do
       )\z/ix
   end
 
+  defp escape?(<<digits::binary-2, _::binary>>), do: Base.valid16?(digits, case: :mixed)
+  defp escape?(_text), do: false
+
+  defp component?("[" <> index) when byte_size(index) in 2..10 do
+    digits = binary_part(index, 0, byte_size(index) - 1)
+    index == digits <> "]" and Timestamp.digits?(digits)
+  end
+
+  defp component?(name), do: name != "" and key_chars?(name)
+
   defp entry(:hashes, {name, value}) do
     cond do
-      not (name =~ ~r/\A[a-zA-Z0-9_-]{3,250}\z/) ->
+      byte_size(name) not in 3..250 or not key_chars?(name) ->
         Error.new({:expected, :hash_name})
 
       valid?(:string, value) and hash?(name, value) ->
@@ -169,11 +222,13 @@ defmodule Stix.V21.Property do
          do: {:ok, value}
   end
 
-  defp entry(:extensions, {key, value}) do
-    if key =~ ~r/\A[a-z][a-z0-9-]*-ext\z/,
+  defp entry(:extensions, {<<first, _::binary>> = key, value}) when first in ?a..?z do
+    if String.ends_with?(key, "-ext") and slug_chars?(key),
       do: {:ok, value},
       else: Error.new({:expected, :extension_key})
   end
+
+  defp entry(:extensions, _entry), do: Error.new({:expected, :extension_key})
 
   defp entry(:object, {_key, value}), do: {:ok, value}
 

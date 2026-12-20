@@ -49,7 +49,7 @@ defmodule Stix.V21.ObjectsTest do
         for {name, invalid} <- [
               {"spec_version", "2.0"},
               {"id", "note--#{@uuid}"},
-              {"created", "2016-01-01T00:00:00.00Z"},
+              {"created", "2016-01-01T00:00:00.000"},
               {"modified", "2016-01-01T00:00:00Z"},
               {"created_by_ref", "tool--#{@uuid}"},
               {"revoked", "false"},
@@ -74,7 +74,7 @@ defmodule Stix.V21.ObjectsTest do
         reference = %{"source_name" => "a", "url" => "http://a"}
 
         for value <- [nil, true, 1, 1.5, "a", "", [], ["a"], [nil], [%{}], %{}, %{"a" => 1}] do
-          for {name, _presence, _type} <- unquote(module).__properties__() do
+          for {name, _presence, _type, _key} <- unquote(module).__properties__() do
             name = Atom.to_string(name)
 
             case V21.decode(Map.put(json, name, value)) do
@@ -101,7 +101,7 @@ defmodule Stix.V21.ObjectsTest do
       end
 
       test "keeps reserved names when decoding, and rejects them when building" do
-        for name <- ~w(defanged severity username phone_number action) do
+        for name <- ~w(defanged severity username phone_numbers action) do
           assert {:ok, object} = V21.decode(Map.put(minimal(unquote(type)), name, true))
           assert V21.Vocabulary.non_suggested(object) == [{["custom", name], name}]
 
@@ -219,7 +219,7 @@ defmodule Stix.V21.ObjectsTest do
             {"vulnerability", ~w(name description)}
           ] do
         %module{} = V21.decode!(minimal(type))
-        names = for {name, _, _} <- module.__properties__(), do: Atom.to_string(name)
+        names = for {_, _, _, key} <- module.__properties__(), do: key
         assert Enum.sort(names) == Enum.sort(common ++ specific)
       end
     end

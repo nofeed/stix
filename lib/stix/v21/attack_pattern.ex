@@ -8,6 +8,7 @@ defmodule Stix.V21.AttackPattern do
       "Spear Phishing"
   """
 
+  alias Stix.Timestamp
   alias Stix.V21.ExternalReference
 
   use Stix.V21.Object,
@@ -21,5 +22,8 @@ defmodule Stix.V21.AttackPattern do
 
   @impl true
   def validate(%__MODULE__{external_references: references}),
-    do: ExternalReference.check_ids(references, "capec", ~r/\ACAPEC-[0-9]+\z/, :capec_id)
+    do: ExternalReference.check_ids(references, "capec", &capec_id?/1, :capec_id)
+
+  defp capec_id?("CAPEC-" <> number), do: number != "" and Timestamp.digits?(number)
+  defp capec_id?(_id), do: false
 end

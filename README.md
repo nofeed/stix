@@ -70,11 +70,13 @@ Objects are versioned as the specification describes:
 pass it to `Stix.V21.decode/1` to validate it again.
 
 Decoding is lenient and building is strict. Custom properties are kept in the `custom` field, a
-map with string keys; building fails if it has standard or reserved names, also in nested values.
-Objects put in a bundle may keep reserved names, so received objects can be republished. Values
-outside the open vocabularies are valid. `Stix.V21.Vocabulary.non_suggested/1` lists those
-values, and the reserved names that decoding kept. Any other violation that the library checks is
-an error, also when decoding, and one invalid object makes its whole bundle invalid.
+map with string keys; building fails if it has standard or reserved names, also in nested values,
+or values that are not JSON, such as atoms, tuples and `DateTime` structs. Values outside the open
+vocabularies are valid. `Stix.V21.Vocabulary.non_suggested/1` lists those
+values, and what decoding accepts but building does not: reserved names, `created` and `modified`
+without milliseconds, and TLP 1.0 markings without a name. Objects put in a bundle may keep these, so
+received objects can be republished. Any other violation that the library
+checks is an error, also when decoding, and one invalid object makes its whole bundle invalid.
 
 To keep the valid objects of a bundle instead, use the `:partial` mode, which also returns the
 index and the error of each object left out:
@@ -83,7 +85,12 @@ index and the error of each object left out:
 {:ok, bundle, errors} = Stix.decode(json, mode: :partial)
 ```
 
+The default mode is `:strict`. Unknown options raise `ArgumentError`.
+
 Text that is not valid JSON, or that repeats a key in an object, is still an error as a whole.
+
+Decoding holds the whole input in memory: the text, the parsed JSON and the structs, a few times
+the size of the input. Limit the size of what you read from the network before decoding it.
 
 [SPEC_NOTES.md](SPEC_NOTES.md) lists how ambiguous parts of the specification are handled, and
 what is not checked.

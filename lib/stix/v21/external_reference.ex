@@ -20,10 +20,10 @@ defmodule Stix.V21.ExternalReference do
 
   @doc false
   # Every reference with the given source name needs an id in that source's format.
-  @spec check_ids([t()] | nil, String.t(), Regex.t(), Error.expected()) ::
+  @spec check_ids([t()] | nil, String.t(), (String.t() | nil -> boolean()), Error.expected()) ::
           :ok | {:error, Error.t()}
-  def check_ids(references, source, format, expected) do
-    invalid? = &(&1.source_name == source and not ((&1.external_id || "") =~ format))
+  def check_ids(references, source, valid?, expected) do
+    invalid? = &(&1.source_name == source and not valid?.(&1.external_id))
 
     case Enum.find_index(references || [], invalid?) do
       nil -> :ok

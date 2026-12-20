@@ -3,14 +3,16 @@ defmodule Stix.V21.BuildingTest do
 
   import Stix.Examples, only: [minimal: 1, round_trip: 1]
 
-  alias Stix.{Error, V21}
+  alias Stix.{Error, Timestamp, V21}
 
   alias Stix.V21.{
     AttackPattern,
     Bundle,
     ExternalReference,
+    GranularMarking,
     Identity,
     KillChainPhase,
+    MarkingDefinition,
     Unsupported,
     Vocabulary
   }
@@ -67,6 +69,201 @@ defmodule Stix.V21.BuildingTest do
     end
   end
 
+  describe "created and modified when building" do
+    test "take a DateTime of any precision, with at least milliseconds" do
+      for {created, modified, created_text, modified_text} <- [
+            {~U[2016-01-01 00:00:00Z], ~U[2016-01-02 00:00:00Z], "00.000Z", "00.000Z"},
+            {~U[2016-01-01 00:00:00.1Z], ~U[2016-01-02 00:00:01.2Z], "00.100Z", "01.200Z"},
+            {~U[2016-01-01 00:00:00.12Z], ~U[2016-01-02 00:00:00.00Z], "00.120Z", "00.000Z"},
+            {~U[2016-01-01 00:00:00.123Z], ~U[2016-01-02 00:00:00.120Z], "00.123Z", "00.120Z"},
+            {~U[2016-01-01 00:00:00.123456Z], ~U[2016-01-02 00:00:00.123000Z], "00.123456Z",
+             "00.123000Z"}
+          ] do
+        assert {:ok, identity} = Identity.new(name: "A", created: created)
+        assert to_string(identity.created) == "2016-01-01T00:00:" <> created_text
+        assert identity.modified == identity.created
+
+        assert {:ok, version} = Stix.new_version(identity, modified: modified)
+        assert to_string(version.modified) == "2016-01-02T00:00:" <> modified_text
+        assert Stix.decode(Stix.encode!(version)) == {:ok, version}
+
+        marking = [created: created, extensions: %{"x-acme-ext" => %{}}]
+        assert MarkingDefinition.new!(marking).created == identity.created
+      end
+    end
+
+    test "are errors as text or Stix.Timestamp without milliseconds" do
+      identity = Identity.new!(name: "A", created: ~U[2016-01-01 00:00:00Z])
+
+      for text <- ["2016-01-02T00:00:00Z", "2016-01-02T00:00:00.12Z"],
+          {:ok, timestamp} = Timestamp.parse(text),
+          value <- [text, timestamp] do
+        expected = &{:error, %Error{reason: {:expected, :millisecond_timestamp}, path: [&1]}}
+        assert Identity.new(name: "A", created: value) == expected.("created")
+        assert Stix.new_version(identity, modified: value) == expected.("modified")
+      end
+    end
+  end
+
+  describe "created and modified with less than milliseconds when decoding" do
+    test "are kept as written, and listed" do
+      times = %{"created" => "2016-04-06T20:03:00Z", "modified" => "2016-04-06T20:03:00.12Z"}
+      json = Map.merge(minimal("identity"), times)
+      assert {:ok, identity} = V21.decode(json)
+      assert round_trip(identity) == json
+
+      listed = [
+        {["created"], "2016-04-06T20:03:00Z"},
+        {["modified"], "2016-04-06T20:03:00.12Z"}
+      ]
+
+      assert Vocabulary.non_suggested(identity) == listed
+
+      # Like reserved names, they may be republished in a bundle.
+      for object <- [identity, json] do
+        bundle = Bundle.new!(objects: [object])
+        assert round_trip(bundle)["objects"] == [json]
+
+        assert Vocabulary.non_suggested(bundle) ==
+                 for({path, term} <- listed, do: {["objects", 0 | path], term})
+      end
+    end
+
+    test "still have to be valid timestamps in order" do
+      json = minimal("identity")
+
+      for invalid <- ["2016-04-06", "2016-04-06T20:03:00", 1] do
+        expected = %Error{reason: {:expected, :millisecond_timestamp}, path: ["created"]}
+        assert V21.decode(Map.put(json, "created", invalid)) == {:error, expected}
+      end
+
+      assert {:error, %Error{reason: {:not_before, "created"}}} =
+               V21.decode(Map.put(json, "modified", "2016-04-06T20:03:47Z"))
+    end
+
+    test "can have new versions, which have milliseconds" do
+      for modified <- ["2016-04-06T20:03:48Z", "2999-01-01T00:00:00Z", "2999-01-01T00:00:00.1Z"] do
+        times = %{"created" => "2016-04-06T20:03:48Z", "modified" => modified}
+        identity = V21.decode!(Map.merge(minimal("identity"), times))
+        assert {:ok, version} = Stix.new_version(identity, name: "B")
+        assert version.created == identity.created
+        assert byte_size(version.modified.fraction) == 3
+        assert Stix.compare_versions(version, identity) == {:ok, :gt}
+        assert {:ok, _} = Stix.revoke(identity)
+      end
+    end
+  end
+
+  test "unsupported objects cannot be built with the reserved type action" do
+    id = "action--#{@uuid}"
+
+    assert Unsupported.new(type: "action", id: id) ==
+             {:error, %Error{reason: :reserved, path: ["type"]}}
+
+    assert {:ok, %Unsupported{} = object} = V21.decode(%{"type" => "action", "id" => id})
+    assert Bundle.new!(objects: [object]).objects == [object]
+  end
+
+  describe "values that are not JSON when building" do
+    # Each with the path of the part that is wrong.
+    @not_json [
+      {{1, 2}, []},
+      {:atom, []},
+      {<<255>>, []},
+      {~U[2016-01-01 00:00:00Z], []},
+      {%Timestamp{seconds: "2016-01-01T00:00:00"}, []},
+      {[1 | 2], []},
+      {%{a: 1}, []},
+      {%{<<255>> => 1}, []},
+      {[1, %{"a" => [nil, {1}]}], [1, "a", 1]}
+    ]
+
+    test "are errors in custom properties, extensions and definitions" do
+      identity = Identity.new!(name: "A")
+
+      for {value, rest} <- [{self(), []} | @not_json] do
+        error = &{:error, %Error{reason: {:expected, :json_value}, path: &1 ++ rest}}
+        custom = [custom: %{"x_t" => value}]
+        assert Identity.new([name: "A"] ++ custom) == error.(["custom", "x_t"])
+        assert Stix.new_version(identity, custom) == error.(["custom", "x_t"])
+        assert Bundle.new(custom) == error.(["custom", "x_t"])
+
+        note = [type: "note", id: "note--#{@uuid}"] ++ custom
+        assert Unsupported.new(note) == error.(["custom", "x_t"])
+
+        extensions = %{"x-acme-ext" => value}
+        path = ["extensions", "x-acme-ext"]
+        assert Identity.new(name: "A", extensions: extensions) == error.(path)
+        assert MarkingDefinition.new(extensions: extensions) == error.(path)
+
+        definition = [definition_type: "x", definition: %{"x" => value}]
+        assert MarkingDefinition.new(definition) == error.(["definition", "x"])
+      end
+
+      {:error, error} = Identity.new(name: "A", custom: %{"x_t" => {1, 2}})
+      assert Exception.message(error) == "custom.x_t: expected a JSON value"
+    end
+
+    test "are errors in nested values and in the objects of a bundle" do
+      reference = %{"source_name" => "a", "description" => "b"}
+      identity = Identity.new!(name: "A")
+
+      for {value, rest} <- @not_json do
+        error = &{:error, %Error{reason: {:expected, :json_value}, path: &1 ++ rest}}
+        custom = %{"x_t" => value}
+        path = ["external_references", 1, "custom", "x_t"]
+
+        for invalid <- [
+              Map.merge(reference, custom),
+              %{ExternalReference.new!(source_name: "a", description: "b") | custom: custom}
+            ] do
+          references = [reference, invalid]
+          assert Identity.new(name: "A", external_references: references) == error.(path)
+
+          objects = [identity, %{identity | external_references: references}]
+          assert Bundle.new(objects: objects) == error.(["objects", 1 | path])
+        end
+
+        for object <- [%{identity | custom: custom}, Map.merge(minimal("identity"), custom)] do
+          assert Bundle.new(objects: [object]) == error.(["objects", 0, "custom", "x_t"])
+        end
+
+        extended = %{identity | extensions: %{"x-acme-ext" => value}}
+
+        assert Bundle.new(objects: [extended]) ==
+                 error.(["objects", 0, "extensions", "x-acme-ext"])
+      end
+    end
+
+    test "are located also in an object with granular markings" do
+      marking = GranularMarking.new!(lang: "en", selectors: ["name"])
+      attributes = [name: "A", custom: %{"x_t" => [{1}]}, granular_markings: [marking]]
+      path = ["custom", "x_t", 0]
+
+      assert Identity.new(attributes) ==
+               {:error, %Error{reason: {:expected, :json_value}, path: path}}
+    end
+
+    test "do not include any JSON value" do
+      value = %{
+        "" => [],
+        "A b" => %{},
+        "c" => [nil, true, false, 1, -1.5, "é", [[%{"d" => nil}]]]
+      }
+
+      attributes = [
+        name: "A",
+        custom: %{"x_t" => value},
+        extensions: %{"x-acme-ext" => value, "y-ext" => nil}
+      ]
+
+      assert {:ok, identity} = Identity.new(attributes)
+      assert Stix.decode(Stix.encode!(identity)) == {:ok, identity}
+      assert {:ok, %{custom: %{"x_t" => ^value}}} = Stix.new_version(identity, name: "B")
+      assert Bundle.new!(objects: [identity]).objects == [identity]
+    end
+  end
+
   describe "custom properties when building" do
     test "cannot have a standard name" do
       identity = Identity.new!(name: "A")
@@ -105,7 +302,7 @@ defmodule Stix.V21.BuildingTest do
     end
 
     test "cannot have a reserved name, but decoding keeps and lists it" do
-      for name <- ["severity", "username", "phone_number", "action", "defanged"] do
+      for name <- ["severity", "username", "phone_numbers", "action", "defanged"] do
         json = Map.put(minimal("identity"), name, true)
         assert {:ok, identity} = V21.decode(json)
         assert round_trip(identity) == json
@@ -120,6 +317,8 @@ defmodule Stix.V21.BuildingTest do
         assert Stix.new_version(identity, name: "B") == expected
         assert {:ok, _} = Stix.new_version(identity, custom: %{})
       end
+
+      assert {:ok, _} = Identity.new(name: "A", custom: %{"phone_number" => "1"})
     end
 
     test "is checked in nested values, given as maps or as structs" do
