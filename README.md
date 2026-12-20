@@ -75,6 +75,15 @@ outside the open vocabularies are valid. `Stix.V21.Vocabulary.non_suggested/1` l
 values, and the reserved names that decoding kept. Any other violation that the library checks is
 an error, also when decoding, and one invalid object makes its whole bundle invalid.
 
+To keep the valid objects of a bundle instead, use the `:partial` mode, which also returns the
+index and the error of each object left out:
+
+```elixir
+{:ok, bundle, errors} = Stix.decode(json, mode: :partial)
+```
+
+Text that is not valid JSON, or that repeats a key in an object, is still an error as a whole.
+
 [SPEC_NOTES.md](SPEC_NOTES.md) lists how ambiguous parts of the specification are handled, and
 what is not checked.
 
