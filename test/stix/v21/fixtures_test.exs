@@ -30,6 +30,7 @@ defmodule Stix.V21.FixturesTest do
     for json <- examples do
       assert {:ok, object} = V21.decode(json)
       refute is_struct(object, Unsupported)
+      assert object.custom == %{}
       assert round_trip(object) == json
     end
 

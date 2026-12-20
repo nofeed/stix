@@ -8,7 +8,6 @@ defmodule Stix.V21.AttackPattern do
       "Spear Phishing"
   """
 
-  alias Stix.Error
   alias Stix.V21.ExternalReference
 
   use Stix.V21.Object,
@@ -21,15 +20,6 @@ defmodule Stix.V21.AttackPattern do
     ]
 
   @impl true
-  def validate(%__MODULE__{external_references: references}) do
-    case Enum.find_index(references || [], &invalid_capec?/1) do
-      nil -> :ok
-      index -> Error.new({:expected, :capec_id}, ["external_references", index, "external_id"])
-    end
-  end
-
-  defp invalid_capec?(%ExternalReference{source_name: "capec", external_id: id}),
-    do: is_nil(id) or not String.match?(id, ~r/\ACAPEC-[0-9]+\z/)
-
-  defp invalid_capec?(%ExternalReference{}), do: false
+  def validate(%__MODULE__{external_references: references}),
+    do: ExternalReference.check_ids(references, "capec", ~r/\ACAPEC-[0-9]+\z/, :capec_id)
 end

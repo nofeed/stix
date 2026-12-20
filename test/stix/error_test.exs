@@ -25,7 +25,7 @@ defmodule Stix.ErrorTest do
     {:ok, types} = Code.Typespec.fetch_types(Error)
     {:type, _, :union, members} = for({:type, {:expected, t, []}} <- types, do: t) |> hd()
     atoms = for {:atom, _, name} <- members, do: name
-    assert length(atoms) == 18
+    assert length(atoms) == 19
 
     for name <- atoms do
       message = Exception.message(%Error{reason: {:expected, name}})

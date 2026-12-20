@@ -163,7 +163,7 @@ defmodule Stix.V21.BuildingTest do
 
     test "is checked in structs placed in a bundle, apart from reserved names" do
       identity = Identity.new!(name: "A")
-      tool = Unsupported.new!(type: "tool", id: "tool--#{@uuid}")
+      note = Unsupported.new!(type: "note", id: "note--#{@uuid}")
       not_a_map = {:expected, :map_with_string_keys}
 
       for {object, custom, reason, path} <- [
@@ -173,8 +173,8 @@ defmodule Stix.V21.BuildingTest do
             {identity, "x", not_a_map, []},
             {identity, [x_foo: 1], not_a_map, []},
             {identity, ~D[2016-01-01], not_a_map, []},
-            {tool, %{"id" => "x"}, :standard_property, ["id"]},
-            {tool, %{x_foo: 1}, not_a_map, []}
+            {note, %{"id" => "x"}, :standard_property, ["id"]},
+            {note, %{x_foo: 1}, not_a_map, []}
           ] do
         object = %{object | custom: custom}
         error = %Error{reason: reason, path: ["custom" | path]}
@@ -198,14 +198,14 @@ defmodule Stix.V21.BuildingTest do
     end
 
     test "unsupported objects keep any JSON name, and only those" do
-      tool = %{"type" => "tool", "id" => "tool--#{@uuid}"}
-      json = Map.merge(tool, %{"__struct__" => "x", "custom" => 1})
+      note = %{"type" => "note", "id" => "note--#{@uuid}"}
+      json = Map.merge(note, %{"__struct__" => "x", "custom" => 1})
 
       assert {:ok, object} = V21.decode(json)
       assert {:ok, bundle} = Bundle.new(objects: [object])
       assert round_trip(bundle)["objects"] == [json]
 
-      assert Bundle.new(objects: [Map.put(tool, :id, "duplicate")]) ==
+      assert Bundle.new(objects: [Map.put(note, :id, "duplicate")]) ==
                {:error,
                 %Error{
                   reason: {:expected, :map_with_string_keys},

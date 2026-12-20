@@ -4,9 +4,9 @@
 Information Expression) for Elixir: read, build, validate, version and write cyber threat
 intelligence.
 
-Version 0.1 covers indicators, malware, threat actors, attack patterns, identities,
-relationships, sightings and bundles. Other object types are read and written without loss,
-but not validated.
+It covers attack patterns, campaigns, identities, indicators, intrusion sets, malware, reports,
+threat actors, tools, vulnerabilities, relationships, sightings and bundles. Other object types
+are read and written without loss, but not validated.
 
 Requires Elixir 1.20 or later. It has no runtime dependencies.
 
@@ -88,11 +88,14 @@ models one, its objects get their own struct, so code that matches on `Unsupport
 
 ## Roadmap
 
-- **0.2**: remaining domain objects; marking definitions, TLP and checks of granular marking
-  targets; language content; extension definitions, and validation of custom properties against
-  them; custom object types as structs.
-- **0.3**: all cyber-observable objects, deterministic UUIDv5 identifiers, observed data.
-- **1.0**: STIX patterning parser and evaluator, and a full conformance run.
+- **0.2**: campaigns, intrusion sets, reports, tools and vulnerabilities; marking definitions with
+  TLP 1.0 and 2.0, and checks of granular marking targets; partial decoding of bundles.
+- **0.3**: addresses, domain names, URLs and files as cyber-observables, with deterministic UUIDv5
+  identifiers; simple patterns.
+- **0.4**: extension definitions, and validation of custom properties against them; custom object
+  types as structs.
+- **0.5**: the remaining domain and cyber-observable objects, and language content.
+- **1.0**: the whole patterning language with evaluation, and a full conformance run.
 
 TAXII is out of scope.
 
