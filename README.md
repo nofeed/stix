@@ -21,7 +21,7 @@ Add `stix` to the dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:stix, "~> 0.4.2"}
+    {:stix, "~> 0.5.0"}
   ]
 end
 ```
@@ -68,6 +68,21 @@ Objects are versioned as the specification describes:
 {:ok, :gt} = Stix.compare_versions(renamed, malware)
 {:ok, revoked} = Stix.revoke(renamed)
 ```
+
+Sets of versions, received in any order and from several sources, merge into
+one list, and each object has one current version. A revoked version stays
+current:
+
+```elixir
+versions = Stix.merge_versions([malware, renamed], [revoked])
+{:ok, ^revoked} = Stix.latest_version(versions)
+[^revoked] = Stix.latest_versions(versions)
+[] = Stix.version_conflicts(versions)
+```
+
+`Stix.version_conflicts/1` lists what the specification forbids among versions,
+such as a version later than a revocation, or two versions with the same
+`modified` and different content.
 
 Cyber-observables have no versions. Their identifier is computed from their content, so it is the
 same wherever they are built:
@@ -166,8 +181,9 @@ Invalid ones are now errors. Use the `:partial` mode to leave them out of a bund
 
 ## Roadmap
 
-- **0.5**: the remaining domain objects, and language content.
-- **0.6**: the remaining cyber-observables and their extensions.
+- **0.5**: sets of versions.
+- **0.6**: the remaining domain objects and cyber-observables, their extensions, and language
+  content.
 - **0.7**: the whole pattern grammar, with semantic checks.
 - **0.8**: streaming decoding, and a full conformance run.
 - **0.9**: release candidate.

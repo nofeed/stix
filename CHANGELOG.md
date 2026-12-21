@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
+### Added
+
+- `Stix.latest_version/1`, `Stix.latest_versions/1` and `Stix.merge_versions/2`, for sets of
+  versions in any order. The latest `modified` is current, compared as an instant, and a revoked
+  version is current over any that is not. Versions with the same `modified` and different
+  content, and objects without versions with the same `id` and different content, are ranked by
+  their canonical JSON, so the result never depends on the order of the input.
+- `Stix.version_conflicts/1` lists versions that differ in `created` or `created_by_ref`, a
+  version later than a revocation, and different content with the same `modified`, or, for
+  objects without versions, the same `id`.
+- The error reason `:conflicting_content`.
+
+### Changed
+
+- The test suite reads `STIX_MAX_RUNS`, the number of runs of each property test. When it is
+  set, tests have no time limit.
+
 ## [0.4.2] - 2026-12-21
 
 ### Changed
@@ -187,7 +206,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/nofeed/stix/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/nofeed/stix/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/nofeed/stix/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/nofeed/stix/compare/v0.3.1...v0.4.0
