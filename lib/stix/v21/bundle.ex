@@ -50,7 +50,7 @@ defmodule Stix.V21.Bundle do
        when map_size(by_type) > 0 and is_integer(length(objects)) do
     indexed = Enum.with_index(objects, &{&2, &1})
 
-    case Property.collect(indexed, &CustomObject.decode_custom(&1, by_type)) do
+    case Property.collect(indexed, &CustomObject.decode_custom(&1, by_type, fn o -> {:ok, o} end)) do
       {:ok, objects} -> {:ok, %{map | "objects" => objects}}
       {:error, error} -> Error.at(error, "objects")
     end

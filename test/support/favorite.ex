@@ -33,3 +33,20 @@ defmodule Stix.FakeIdentity do
 
   use Stix.V21.CustomObject, type: "identity", kind: :domain
 end
+
+defmodule Stix.CountedFavorite do
+  @moduledoc false
+  # `Stix.Favorite`, telling the calling process each time it is validated.
+
+  use Stix.V21.CustomObject,
+    type: "my-favorite-sdo",
+    kind: :domain,
+    required: [name: :string],
+    optional: [some_property_name1: :string]
+
+  @impl true
+  def validate(_favorite) do
+    send(self(), :validated)
+    :ok
+  end
+end

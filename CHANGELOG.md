@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-21
+
+### Changed
+
+- The message of `:not_in_published_tlp` says "is not in the published TLP definition" instead of
+  "marking", because the published TLP 2.0 extension definition reports it too.
+
+### Fixed
+
+- `Stix.V21.decode/2` validates an object of a custom type once instead of twice.
+- The docs of `Stix.V21.CustomObject` say that a script that defines custom types needs
+  `Mix.install(..., consolidate_protocols: false)`, or their objects cannot be encoded or
+  versioned.
+
 ## [0.4.1] - 2026-12-21
 
 ### Changed
@@ -173,7 +187,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/nofeed/stix/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/nofeed/stix/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/nofeed/stix/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/nofeed/stix/compare/v0.3.0...v0.3.1

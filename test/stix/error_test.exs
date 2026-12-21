@@ -15,7 +15,7 @@ defmodule Stix.ErrorTest do
           {:not_a_stix_object, "is not a STIX Object"},
           {:circular, "refers to the marking definition that it is in"},
           {:selects_nothing, "does not select any content of the object"},
-          {:not_in_published_tlp, "is not in the published TLP marking"},
+          {:not_in_published_tlp, "is not in the published TLP definition"},
           {:invalid_pattern, "is not valid in a STIX pattern"},
           {{:unsupported, :until_1_0}, "is not supported until version 1.0"}
         ] do

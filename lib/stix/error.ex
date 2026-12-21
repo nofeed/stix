@@ -126,7 +126,7 @@ defmodule Stix.Error do
   defp describe(:not_a_stix_object), do: "is not a STIX Object"
   defp describe(:circular), do: "refers to the marking definition that it is in"
   defp describe(:selects_nothing), do: "does not select any content of the object"
-  defp describe(:not_in_published_tlp), do: "is not in the published TLP marking"
+  defp describe(:not_in_published_tlp), do: "is not in the published TLP definition"
   defp describe(:invalid_pattern), do: "is not valid in a STIX pattern"
   defp describe({:unsupported, :until_1_0}), do: "is not supported until version 1.0"
   defp describe({:expected, expected}), do: "expected #{expectation(expected)}"
