@@ -157,6 +157,37 @@ defmodule Stix.V21.ExtensionDefinitionTest do
       assert {:error, _error} = V21.Bundle.new(objects: [@property, json])
     end
 
+    test "the latest version of a definition applies, wherever it is" do
+      key = @property["id"]
+      json = identity(%{key => %{"extension_type" => "new-sdo"}})
+
+      newer =
+        @property
+        |> Map.put("extension_types", ["new-sdo"])
+        |> Map.put("modified", "2030-01-01T00:00:00.000Z")
+
+      for objects <- [[@property, newer, json], [newer, @property, json]] do
+        assert {:ok, _bundle} = V21.Bundle.decode(bundle(objects))
+      end
+
+      older =
+        V21.decode!(%{
+          newer
+          | "created" => "2000-01-01T00:00:00.000Z",
+            "modified" => "2000-01-01T00:00:00.000Z"
+        })
+
+      assert {:error, _error} =
+               Stix.decode(JSON.encode!(json),
+                 extension_definitions: [V21.decode!(@property), older]
+               )
+
+      assert {:ok, _identity} =
+               Stix.decode(JSON.encode!(json),
+                 extension_definitions: [V21.decode!(newer), V21.decode!(@property)]
+               )
+    end
+
     test "custom types are checked too" do
       object = %{
         "type" => "my-favorite-sdo",

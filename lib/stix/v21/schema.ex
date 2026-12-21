@@ -264,20 +264,12 @@ defmodule Stix.V21.Schema do
           is_map(value),
           do: {[key], open(type, value)}
 
-    Enum.flat_map([{["custom"], custom} | open], fn {path, value} -> violations(value, path) end)
+    # Custom properties sit beside the others, which an encoding can be of.
+    violations(custom, ["custom"], to_map(struct)) ++
+      Enum.flat_map(open, fn {path, value} -> violations(value, path) end)
   end
 
-  defp violations(%{} = map, path) when not is_struct(map) do
-    Enum.flat_map(Enum.sort(map), fn {name, value} ->
-      own =
-        case is_binary(name) && suffix(name, value, map) do
-          {:error, error} -> [{path ++ [name], %{error | path: path ++ [name | error.path]}}]
-          _ok -> []
-        end
-
-      own ++ violations(value, path ++ [name])
-    end)
-  end
+  defp violations(%{} = map, path) when not is_struct(map), do: violations(map, path, map)
 
   defp violations([_ | _] = values, path) do
     if List.improper?(values),
@@ -287,6 +279,19 @@ defmodule Stix.V21.Schema do
   end
 
   defp violations(_value, _path), do: []
+
+  # `siblings` are the names beside them, for encodings.
+  defp violations(map, path, siblings) do
+    Enum.flat_map(Enum.sort(map), fn {name, value} ->
+      own =
+        case is_binary(name) && suffix(name, value, siblings) do
+          {:error, error} -> [{path ++ [name], %{error | path: path ++ [name | error.path]}}]
+          _ok -> []
+        end
+
+      own ++ violations(value, path ++ [name])
+    end)
+  end
 
   defp suffix(name, value, map) do
     cond do

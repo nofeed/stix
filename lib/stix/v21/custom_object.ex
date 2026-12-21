@@ -23,8 +23,8 @@ defmodule Stix.V21.CustomObject do
       config :stix, custom_types: [MyApp.Favorite]
 
   The option replaces the list in the environment. Objects of other types that
-  STIX does not model stay `Stix.V21.Unsupported`. `Stix.V21.decode/1` only
-  knows the types that STIX defines.
+  STIX does not model stay `Stix.V21.Unsupported`. `Stix.V21.decode/1` uses
+  the environment only for the objects of a bundle.
   """
 
   alias Stix.Error
@@ -35,6 +35,13 @@ defmodule Stix.V21.CustomObject do
 
   defmacro __using__(opts) do
     {kind, opts} = Keyword.pop!(opts, :kind)
+    type = Keyword.fetch!(opts, :type)
+
+    unless Stix.Identifier.type_name?(type) do
+      raise ArgumentError,
+            "expected :type to be 3-250 characters of a-z, 0-9 and single hyphens, " <>
+              "starting with a letter, got: #{inspect(type)}"
+    end
 
     base =
       case kind do
@@ -54,7 +61,7 @@ defmodule Stix.V21.CustomObject do
       use unquote(base), unquote(opts)
 
       @impl Stix.V21.CustomObject
-      def __custom_type__, do: unquote(Keyword.fetch!(opts, :type))
+      def __custom_type__, do: unquote(type)
     end
   end
 

@@ -79,8 +79,9 @@ defmodule Stix.V21.CustomObjectTest do
     assert {:ok, %Unsupported{}} = Stix.decode(text, types: [])
     assert {:ok, %Bundle{objects: [%Favorite{}]}} = Bundle.decode(bundle([@favorite]))
 
-    # Without options, V21.decode/1 only knows the types that STIX defines.
+    # V21.decode/1 uses the environment only for the objects of a bundle.
     assert {:ok, %Unsupported{}} = V21.decode(@favorite)
+    assert {:ok, %Bundle{objects: [%Favorite{}]}} = V21.decode(bundle([@favorite]))
   end
 
   test "the option is checked" do
@@ -91,6 +92,20 @@ defmodule Stix.V21.CustomObjectTest do
           {%{}, ~r/list of modules/}
         ] do
       assert_raise ArgumentError, message, fn -> Stix.decode("{}", types: types) end
+    end
+  end
+
+  test "need a valid type name" do
+    for type <- ["My-Favorite", "ab", "my--favorite", 1] do
+      assert_raise ArgumentError, ~r/expected :type/, fn ->
+        Code.compile_quoted(
+          quote do
+            defmodule Stix.InvalidType do
+              use Stix.V21.CustomObject, type: unquote(type), kind: :domain
+            end
+          end
+        )
+      end
     end
   end
 

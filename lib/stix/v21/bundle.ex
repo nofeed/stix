@@ -25,12 +25,8 @@ defmodule Stix.V21.Bundle do
   The extensions of the objects are checked against the extension definitions
   among them, as when decoding.
   """
-  def new(attributes) do
-    generated = %{id: Stix.Identifier.generate("bundle")}
-
-    with {:ok, bundle} <- Schema.new(__MODULE__, Map.new(attributes), generated),
-         do: check_extensions(bundle, [])
-  end
+  def new(attributes),
+    do: Schema.new(__MODULE__, Map.new(attributes), %{id: Stix.Identifier.generate("bundle")})
 
   @doc """
   Validates decoded JSON (a map with string keys) into a bundle.

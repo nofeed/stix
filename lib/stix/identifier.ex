@@ -70,11 +70,13 @@ defmodule Stix.Identifier do
 
   def type(_id), do: :error
 
+  @doc false
   # Section 3.1: lowercase words separated by single hyphens, 3 to 250 characters.
-  defp type_name?(<<first, rest::binary>> = type) when first in ?a..?z,
+  @spec type_name?(term()) :: boolean()
+  def type_name?(<<first, rest::binary>> = type) when first in ?a..?z,
     do: byte_size(type) in 3..250 and words?(rest)
 
-  defp type_name?(_type), do: false
+  def type_name?(_type), do: false
 
   # Binary matching, because a regular expression is much slower here and every
   # reference in every object passes through it.

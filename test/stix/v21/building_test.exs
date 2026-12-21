@@ -138,6 +138,14 @@ defmodule Stix.V21.BuildingTest do
       assert {:ok, _identity} = Identity.new(name: "a", custom: valid)
     end
 
+    test "an encoding can be of a property that is not custom" do
+      assert {:ok, _identity} =
+               Identity.new(name: "a", description: "b", custom: %{"description_enc" => "utf-8"})
+
+      assert {:error, %Error{reason: {:without, "description"}}} =
+               Identity.new(name: "a", custom: %{"description_enc" => "utf-8"})
+    end
+
     test "are checked in extensions, but not in the objects of a bundle" do
       key = "extension-definition--#{@uuid}"
       extensions = %{key => %{"extension_type" => "property-extension", "rank_ref" => 5}}

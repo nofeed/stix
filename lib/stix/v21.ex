@@ -82,10 +82,11 @@ defmodule Stix.V21 do
   @doc """
   Validates decoded JSON into the struct for its type.
 
-  Types that are not modelled yet become `Stix.V21.Unsupported`: custom types
-  only have structs of their own through `Stix.decode/2` and
-  `Stix.V21.Bundle.decode/2` (see `Stix.V21.CustomObject`). Also takes a struct,
-  to validate it again after updating it directly.
+  Types that are not modelled yet become `Stix.V21.Unsupported`. An object of a
+  custom type does too, but the objects of a bundle get the custom types in the
+  application environment, as with `Stix.V21.Bundle.decode/1` (see
+  `Stix.V21.CustomObject`). Also takes a struct, to validate it again after
+  updating it directly.
 
       iex> {:error, error} = Stix.V21.decode(%{"id" => "identity--1"})
       iex> {error.reason, error.path}

@@ -17,7 +17,7 @@ defmodule Stix.V21.ExtensionDefinition do
   `schema` is kept as text: it is never fetched.
   """
 
-  alias Stix.Error
+  alias Stix.{Error, Timestamp}
   alias Stix.V21.{MarkingDefinition, ObjectTypes}
 
   use Stix.V21.Object,
@@ -36,16 +36,21 @@ defmodule Stix.V21.ExtensionDefinition do
     ]
 
   @doc false
-  # The definitions among `objects`, and those given, by id. Given ones win. The
-  # published TLP 2.0 extension is always known.
+  # The definitions among `objects`, and those given, by id. Given ones win, and
+  # then the latest version (section 3.6). The published TLP 2.0 extension is
+  # always known.
   @spec definitions([term()], [t()]) :: %{String.t() => t()}
   def definitions(objects, given) do
     published = [MarkingDefinition.tlp_extension_definition()]
 
-    for %__MODULE__{} = definition <- published ++ objects ++ given,
+    for definition <- published ++ by_version(objects) ++ by_version(given),
         into: %{},
         do: {definition.id, definition}
   end
+
+  defp by_version(objects),
+    do:
+      objects |> Enum.filter(&is_struct(&1, __MODULE__)) |> Enum.sort_by(& &1.modified, Timestamp)
 
   @doc false
   # The keys of an object's extensions that have a definition, and their values.
