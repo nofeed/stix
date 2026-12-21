@@ -4,7 +4,7 @@ defmodule Stix.V21.CustomObjectTest do
 
   import Stix.Examples, only: [round_trip: 1]
 
-  alias Stix.{Favorite, FavoriteSCO, OtherFavorite}
+  alias Stix.{CountedFavorite, Favorite, FavoriteSCO, OtherFavorite}
   alias Stix.V21
   alias Stix.V21.{Bundle, Unsupported}
 
@@ -44,6 +44,12 @@ defmodule Stix.V21.CustomObjectTest do
 
     assert {:ok, %Bundle{objects: [%Favorite{}]}, []} =
              Bundle.decode(bundle([@favorite]), types: [Favorite], mode: :partial)
+  end
+
+  test "a single object is validated once" do
+    assert {:ok, %CountedFavorite{}} = V21.decode(@favorite, types: [CountedFavorite])
+    assert_received :validated
+    refute_received :validated
   end
 
   test "are validated like the types that STIX defines" do

@@ -114,8 +114,7 @@ defmodule Stix.V21 do
         Bundle.decode(value, opts)
 
       value ->
-        with {:ok, value} <- CustomObject.decode_custom(value, checked[:types]),
-             {:ok, object} <- decode_object(value),
+        with {:ok, object} <- CustomObject.decode_custom(value, checked[:types], &decode_object/1),
              do: Bundle.check_extensions(object, checked[:extension_definitions])
     end
   end

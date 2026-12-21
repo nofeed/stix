@@ -24,6 +24,11 @@ defmodule Stix.V21.CustomObject do
 
   The option replaces the list in the environment. Objects of other types that
   STIX does not model stay `Stix.V21.Unsupported`.
+
+  The module implements the protocols `JSON.Encoder` and `Stix.Versioned`, so
+  it must be compiled before they are consolidated. In a script, consolidation
+  happens in `Mix.install/2`, before the module exists: pass
+  `consolidate_protocols: false` to it.
   """
 
   alias Stix.Error
@@ -104,10 +109,12 @@ defmodule Stix.V21.CustomObject do
   end
 
   @doc false
-  # Decodes an object of one of the custom types; leaves anything else.
-  @spec decode_custom(term(), %{String.t() => module()}) :: {:ok, term()} | {:error, Error.t()}
-  def decode_custom(%{"type" => type} = map, by_type) when is_map_key(by_type, type),
+  # Decodes an object of one of the custom types, and passes anything else to
+  # `other`.
+  @spec decode_custom(term(), %{String.t() => module()}, (term() -> result)) :: result
+        when result: {:ok, term()} | {:error, Error.t()}
+  def decode_custom(%{"type" => type} = map, by_type, _other) when is_map_key(by_type, type),
     do: by_type[type].decode(map)
 
-  def decode_custom(value, _by_type), do: {:ok, value}
+  def decode_custom(value, _by_type, other), do: other.(value)
 end
