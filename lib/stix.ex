@@ -43,7 +43,8 @@ defmodule Stix do
     * `:partial` takes a bundle and leaves out its invalid objects. It returns
       the index and the error of each of those; see `Stix.V21.Bundle.decode/2`.
 
-  Any other option or mode raises `ArgumentError`.
+  Options that are not a keyword list, and any other option or mode, raise
+  `ArgumentError`.
 
       iex> json = ~s({"type": "bundle", "id": "bundle--5d0092c5-5f74-4287-9642-33f4c354e56d",
       ...>            "objects": [{"type": "identity"}]})

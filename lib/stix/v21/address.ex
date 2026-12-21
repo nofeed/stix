@@ -10,7 +10,9 @@ defmodule Stix.V21.Address do
   def ipv6?(value), do: cidr?(value, 128, &ipv6_address?/1)
 
   # Labels of letters, digits, hyphens and underscores, with an optional final
-  # dot. Letters and digits may be from any script, with their combining marks.
+  # dot. Letters and digits may be from any script, with their combining marks, and
+  # the middle dot, zero-width non-joiner and zero-width joiner that IDNA2008
+  # allows in context, without its rules for the context.
   # The limits of a label with other characters apply to its Punycode form, which
   # is not computed.
   @spec domain_name?(String.t()) :: boolean()
@@ -61,7 +63,7 @@ defmodule Stix.V21.Address do
 
   defp label?(label) do
     if label =~ ~r/[^\x00-\x7F]/,
-      do: label =~ ~r/\A[\p{L}\p{M}\p{N}_-]+\z/u,
+      do: label =~ ~r/\A[\p{L}\p{M}\p{N}_\x{00B7}\x{200C}\x{200D}-]+\z/u,
       else: label =~ ~r/\A[A-Za-z0-9_-]{1,63}\z/
   end
 

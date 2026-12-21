@@ -35,7 +35,8 @@ defmodule Stix.V21.Bundle do
       none is valid, `objects` is `nil`. A bundle that is invalid for another
       reason is still an error.
 
-  Any other option or mode raises `ArgumentError`.
+  Options that are not a keyword list, and any other option or mode, raise
+  `ArgumentError`.
 
   Like `decode/1`, it takes JSON that is already decoded. `Stix.decode/2` takes
   text, and also reports repeated keys.
@@ -65,6 +66,9 @@ defmodule Stix.V21.Bundle do
 
   @doc false
   @spec mode!(keyword()) :: :strict | :partial
+  def mode!(opts) when not is_list(opts),
+    do: raise(ArgumentError, "expected the options to be a keyword list, got: #{inspect(opts)}")
+
   def mode!(opts) do
     mode = opts |> Keyword.validate!(mode: :strict) |> Keyword.fetch!(:mode)
 

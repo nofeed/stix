@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-21
+
+### Changed
+
+- `[NOT file:name = 'a']` is the error `:invalid_pattern` instead of `{:unsupported, :until_1_0}`,
+  because `NOT` can start a comparison only before `EXISTS`.
+- Domain-name labels with other characters than ASCII can also have the middle dot (U+00B7), the
+  zero-width non-joiner (U+200C) and the zero-width joiner (U+200D), as in `col·legi.cat`.
+- `Stix.Pattern.encode/1` raises `ArgumentError`, naming the part, for anything that is not a
+  pattern, such as a nested observation, an empty path or text that is not valid UTF-8.
+- `Stix.decode/2` and `Stix.V21.Bundle.decode/2` raise `ArgumentError` when the options are not a
+  list.
+
+### Fixed
+
+- Selectors of granular markings are no longer left unchecked when the object cannot be encoded.
+
 ## [0.3.0] - 2026-12-20
 
 ### Breaking
@@ -103,7 +120,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/nofeed/stix/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/nofeed/stix/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/nofeed/stix/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/nofeed/stix/compare/v0.1.0...v0.2.0

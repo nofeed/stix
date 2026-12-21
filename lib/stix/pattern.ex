@@ -86,48 +86,64 @@ defmodule Stix.Pattern do
   same operation. The text is then a valid pattern, but `parse/1` does not read
   parentheses until version 1.0.
 
-  Raises `ArgumentError` for an object type that a pattern cannot hold.
+  Raises `ArgumentError`, naming the part, for anything else.
   """
   @spec encode(t()) :: String.t()
-  def encode(pattern), do: pattern |> expression() |> IO.iodata_to_binary()
+  def encode(pattern), do: pattern |> expression(:observation) |> IO.iodata_to_binary()
 
-  defp expression({:observation, comparison}), do: ["[", expression(comparison), "]"]
+  # The level says which of observations or comparisons the tree is joining.
+  defp expression({:and, left, right}, level),
+    do: [grouped(left, [:or], level), " AND ", grouped(right, [:or, :and], level)]
 
-  defp expression({:compare, {type, [_ | _] = path}, :eq, value}),
-    do: [
-      object_type!(type),
-      ":",
-      Enum.map_intersperse(path, ".", &property/1),
-      " = ",
-      text(value)
-    ]
+  defp expression({:or, left, right}, level),
+    do: [grouped(left, [], level), " OR ", grouped(right, [:or], level)]
 
-  defp expression({:and, left, right}),
-    do: [grouped(left, [:or]), " AND ", grouped(right, [:or, :and])]
+  defp expression({:observation, comparison}, :observation),
+    do: ["[", expression(comparison, :comparison), "]"]
 
-  defp expression({:or, left, right}), do: [grouped(left, []), " OR ", grouped(right, [:or])]
+  defp expression({:compare, {type, path}, operator, value}, :comparison),
+    do: [object_type!(type), ":", path!(path), operator!(operator), text!(value, "value")]
 
-  defp grouped(operand, tags) do
-    if elem(operand, 0) in tags,
-      do: ["(", expression(operand), ")"],
-      else: expression(operand)
+  defp expression(other, level), do: invalid!(Atom.to_string(level), other)
+
+  defp grouped({tag, _left, _right} = operand, tags, level) do
+    if tag in tags,
+      do: ["(", expression(operand, level), ")"],
+      else: expression(operand, level)
   end
+
+  defp grouped(operand, _tags, level), do: expression(operand, level)
 
   defp object_type!(type) do
-    case object_type(type) do
-      {:ok, {_, ^type}, ""} -> type
-      _other -> raise ArgumentError, "a pattern cannot hold the object type #{inspect(type)}"
-    end
+    if is_binary(type) and match?({:ok, {_, ^type}, ""}, object_type(type)),
+      do: type,
+      else: invalid!("object type", type)
   end
+
+  defp path!(path) do
+    if is_list(path) and path != [] and not List.improper?(path),
+      do: Enum.map_intersperse(path, ".", &property/1),
+      else: invalid!("path", path)
+  end
+
+  defp operator!(:eq), do: " = "
+  defp operator!(operator), do: invalid!("operator", operator)
 
   # Names that the parser reads as words are written bare, the others quoted.
   defp property(name) do
-    if match?({:ok, {:word, ^name}, ""}, expect(name, &property?/1, [])),
+    if is_binary(name) and match?({:ok, {:word, ^name}, ""}, expect(name, &property?/1, [])),
       do: name,
-      else: text(name)
+      else: text!(name, "property name")
   end
 
-  defp text(value), do: ["'", String.replace(value, ["\\", "'"], &("\\" <> &1)), "'"]
+  defp text!(value, part) do
+    if is_binary(value) and String.valid?(value),
+      do: ["'", String.replace(value, ["\\", "'"], &("\\" <> &1)), "'"],
+      else: invalid!(part, value)
+  end
+
+  defp invalid!(part, value),
+    do: raise(ArgumentError, "a pattern cannot hold the #{part} #{inspect(value)}")
 
   # The same rules hold inside and between the brackets.
   defp alternatives(text, operand),
@@ -174,8 +190,16 @@ defmodule Stix.Pattern do
     expect(
       text,
       &match?({kind, word} when kind in [:word, :hyphenated] and word not in @keywords, &1),
-      ["(", {:word, "NOT"}, {:word, "EXISTS"}]
+      ["(", {:word, "EXISTS"} | not_exists(text)]
     )
+  end
+
+  # `NOT` can start a comparison only before `EXISTS`.
+  defp not_exists(text) do
+    with {{:word, "NOT"}, _at, rest} <- token(text),
+         {{:word, "EXISTS"}, _at, _rest} <- token(rest),
+         do: [{:word, "NOT"}],
+         else: (_other -> [])
   end
 
   defp path(text) do
