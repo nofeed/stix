@@ -255,63 +255,65 @@ defmodule Stix.V21.Schema do
   @doc false
   # Names in custom properties and extensions, at any depth, whose suffix says
   # what their value is (section 3.1), with the path of the name and the error.
-  # Only this struct's own: not those of nested structs.
+  # Only this struct's own: not those of nested structs. At most the first in
+  # each custom property and each extension, because the paths of all of them
+  # could take space that grows with the square of the depth.
   @spec suffix_violations(struct()) :: [{Error.path(), Error.t()}]
   def suffix_violations(%module{custom: custom} = struct) do
     # Custom properties sit beside the struct's own, which an encoding can be of.
-    acc = if custom == %{}, do: [], else: violations(custom, ["custom"], struct, [])
+    # Only the property `extensions` has an extensions type.
+    sources =
+      case Map.get(struct, :extensions) do
+        %{} = extensions ->
+          {:extensions, _presence, type, key} =
+            List.keyfind!(module.__properties__(), :extensions, 0)
 
-    # Only the property `extensions` has that type; most objects leave it out.
-    case Map.get(struct, :extensions) do
-      %{} = extensions ->
-        {:extensions, _presence, type, key} =
-          List.keyfind!(module.__properties__(), :extensions, 0)
+          open = open(type, extensions)
+          [{["custom"], custom, struct}, {[key], open, open}]
 
-        type |> open(extensions) |> violations([key], acc) |> Enum.reverse()
+        _none ->
+          [{["custom"], custom, struct}]
+      end
 
-      _none ->
-        Enum.reverse(acc)
+    for {path, map, siblings} <- sources,
+        {name, value} <- map |> Map.to_list() |> Enum.sort(),
+        violation = violation(name, value, Enum.reverse(path), siblings),
+        do: violation
+  end
+
+  # The first violation at a name or inside its value, or nil. Paths are built
+  # reversed, so that the time is proportional to the size of the value.
+  # `siblings` are the names beside it, for encodings: a map, or the struct whose
+  # custom properties they are.
+  defp violation(name, value, rpath, siblings) do
+    rpath = [name | rpath]
+
+    case is_binary(name) && suffix(name, value, siblings) do
+      {:error, error} ->
+        path = Enum.reverse(rpath)
+        {path, %{error | path: path ++ error.path}}
+
+      _ok ->
+        violation(value, rpath)
     end
   end
 
-  # Paths are built reversed, and violations are added to `acc` in reverse, so
-  # that the time is proportional to the size of the value at any depth.
-  defp violations(%{} = map, rpath, acc) when not is_struct(map),
-    do: violations(map, rpath, map, acc)
-
-  defp violations([_ | _] = values, rpath, acc) do
-    if List.improper?(values),
-      do: acc,
-      else:
-        values
-        |> Enum.with_index()
-        |> Enum.reduce(acc, fn {value, index}, acc -> violations(value, [index | rpath], acc) end)
-  end
-
-  defp violations(_value, _rpath, acc), do: acc
-
-  # `siblings` are the names beside them, for encodings: a map, or the struct
-  # whose custom properties they are.
-  defp violations(map, rpath, siblings, acc) do
+  defp violation(%{} = map, rpath) when not is_struct(map) do
     map
     |> Map.to_list()
     |> Enum.sort()
-    |> Enum.reduce(acc, fn {name, value}, acc ->
-      rpath = [name | rpath]
-
-      acc =
-        case is_binary(name) && suffix(name, value, siblings) do
-          {:error, error} ->
-            path = Enum.reverse(rpath)
-            [{path, %{error | path: path ++ error.path}} | acc]
-
-          _ok ->
-            acc
-        end
-
-      violations(value, rpath, acc)
-    end)
+    |> Enum.find_value(fn {name, value} -> violation(name, value, rpath, map) end)
   end
+
+  defp violation([_ | _] = values, rpath) do
+    unless List.improper?(values) do
+      values
+      |> Enum.with_index()
+      |> Enum.find_value(fn {value, index} -> violation(value, [index | rpath]) end)
+    end
+  end
+
+  defp violation(_value, _rpath), do: nil
 
   defp suffix(name, value, map) do
     cond do

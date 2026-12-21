@@ -15,7 +15,8 @@ Building and versioning also reject values in custom properties, extensions and 
 that are not JSON. Only strings, numbers, booleans, `nil`, lists, and maps with string keys are
 accepted. In custom properties and extensions, at any depth, a name that ends in `_ref`, `_refs`,
 `_hex` or `_bin` needs a value of that kind, and `<name>_enc` needs `<name>` (section 3.1).
-Decoding keeps such values and `non_suggested/1` lists them. Other rules for values inside custom
+Decoding keeps such values, and `non_suggested/1` lists the first in each custom property and each
+extension. Other rules for values inside custom
 properties, such as that lists must not be empty (section 2.12), are not checked.
 
 | Section | Topic | What the library does |

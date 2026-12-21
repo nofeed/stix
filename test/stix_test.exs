@@ -191,7 +191,12 @@ defmodule StixTest do
     test "a deeply nested custom property is handled in linear time" do
       depth = 100_000
 
-      for {open, close} <- [{~s({"a":), "}"}, {"[", "]"}] do
+      # Maps, lists, and maps with a wrong value for a suffix at every level.
+      for {open, close, listed} <- [
+            {~s({"a":), "}", 0},
+            {"[", "]", 0},
+            {~s({"a_ref":1,"b":), "}", 1}
+          ] do
         deep = String.duplicate(open, depth) <> "1" <> String.duplicate(close, depth)
 
         json =
@@ -200,11 +205,12 @@ defmodule StixTest do
             ~s("name":"ACME","x_deep":#{deep}})
 
         {decode, {:ok, identity}} = :timer.tc(fn -> Stix.decode(json) end)
-        {listing, []} = :timer.tc(fn -> Vocabulary.non_suggested(identity) end)
+        {listing, terms} = :timer.tc(fn -> Vocabulary.non_suggested(identity) end)
 
-        {building, {:ok, _identity}} =
+        {building, _result} =
           :timer.tc(fn -> Identity.new(name: "ACME", custom: identity.custom) end)
 
+        assert length(terms) == listed
         for microseconds <- [decode, listing, building], do: assert(microseconds < 1_000_000)
       end
     end
