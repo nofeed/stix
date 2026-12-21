@@ -6,6 +6,33 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
+### Breaking
+
+- `extension-definition` objects decode to `Stix.V21.ExtensionDefinition` instead of
+  `Stix.V21.Unsupported`.
+- The predefined extensions of files (`archive-ext`, `ntfs-ext`, `pdf-ext`, `raster-image-ext`
+  and `windows-pebinary-ext`) are structs, such as `Stix.V21.File.PDFExt`, instead of maps, and
+  are checked also when decoding. Read `file.extensions["pdf-ext"].version` instead of
+  `file.extensions["pdf-ext"]["version"]`.
+- An extension under an `extension-definition--` key must have an `extension_type` of the five
+  kinds, also when decoding.
+- Building rejects custom properties, at any depth and in extensions, whose name ends in `_ref`,
+  `_refs`, `_hex` or `_bin` without a value of that kind, and `<name>_enc` without `<name>`.
+  Decoding keeps them, and `Stix.V21.Vocabulary.non_suggested/1` lists them.
+- Building an indicator with `pattern_type: "stix"` rejects a pattern that is not valid. Patterns
+  that use what `Stix.Pattern.parse/1` does not support yet are still accepted.
+
+### Added
+
+- The option `:extension_definitions` of `Stix.decode/2`, `Stix.V21.Bundle.decode/2` and
+  `Stix.V21.Vocabulary.non_suggested/2`. Extensions whose definition is known must have an
+  `extension_type` that it lists; the definitions in a bundle are known too, and so is the
+  published TLP 2.0 extension. `non_suggested` lists the extensions whose definition is not known.
+- Custom object types as structs of their own: `use Stix.V21.CustomObject`, and the option
+  `:types` of `Stix.decode/2` and `Stix.V21.Bundle.decode/2`, or `config :stix, custom_types:`.
+
 ## [0.3.1] - 2026-12-21
 
 ### Changed
@@ -120,7 +147,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/nofeed/stix/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/nofeed/stix/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/nofeed/stix/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/nofeed/stix/compare/v0.2.0...v0.2.1

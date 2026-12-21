@@ -29,6 +29,10 @@ defmodule Stix.Error do
           | :domain_name
           | :email_address
           | :extension_key
+          | :float
+          | :binary
+          | :integer
+          | :non_negative_integer
           | :hash
           | :hash_name
           | :hex
@@ -42,6 +46,7 @@ defmodule Stix.Error do
           | :object
           | :property_name
           | :relationship_type
+          | :second_timestamp
           | :selector
           | :string
           | :timestamp
@@ -50,6 +55,7 @@ defmodule Stix.Error do
           | {:const, term()}
           | {:one_of, [String.t()]}
           | {:integer, Range.t()}
+          | {:any, [expected(), ...]}
           | {:identifier, {:only | :except, [type_name :: String.t()]}}
 
   @type reason ::
@@ -70,6 +76,8 @@ defmodule Stix.Error do
           | {:expected, expected()}
           | {:any_of, [String.t()]}
           | {:only_one_of, [String.t()]}
+          | {:only_with, property :: String.t(), value :: String.t()}
+          | {:without, property :: String.t()}
           | {:not_before, String.t()}
           | {:after, String.t()}
           | {:duplicate_key, String.t()}
@@ -124,6 +132,12 @@ defmodule Stix.Error do
   defp describe({:expected, expected}), do: "expected #{expectation(expected)}"
   defp describe({:any_of, names}), do: "needs at least one of #{Enum.join(names, ", ")}"
   defp describe({:only_one_of, names}), do: "needs exactly one of #{Enum.join(names, ", ")}"
+
+  defp describe({:without, property}), do: "is not allowed without #{property}"
+
+  defp describe({:only_with, property, value}),
+    do: "is only allowed when #{property} has #{value}"
+
   defp describe({:not_before, name}), do: "must not be earlier than #{name}"
   defp describe({:after, name}), do: "must be later than #{name}"
   defp describe({:duplicate_key, key}), do: "the key #{inspect(key)} is repeated in a JSON object"
@@ -150,6 +164,10 @@ defmodule Stix.Error do
   defp expectation(:json_value), do: "a JSON value"
   defp expectation(:language), do: "an RFC 5646 language tag"
   defp expectation(:list), do: "a list"
+  defp expectation(:float), do: "a number"
+  defp expectation(:binary), do: "base64 text"
+  defp expectation(:integer), do: "an integer from -(2^53 - 1) to 2^53 - 1"
+  defp expectation(:non_negative_integer), do: "an integer from 0 to 2^53 - 1"
   defp expectation(:map_with_string_keys), do: "a map with string keys"
 
   defp expectation(:millisecond_timestamp),
@@ -161,6 +179,10 @@ defmodule Stix.Error do
     do: "a property name of 3-250 characters of a-z, 0-9 and _, starting with a letter"
 
   defp expectation(:relationship_type), do: "a relationship type of a-z, 0-9 and hyphens"
+
+  defp expectation(:second_timestamp),
+    do: "an RFC 3339 timestamp in UTC without fractions of a second"
+
   defp expectation(:selector), do: "a granular marking selector"
   defp expectation(:string), do: "a string"
   defp expectation(:timestamp), do: "an RFC 3339 timestamp in UTC"
@@ -168,6 +190,7 @@ defmodule Stix.Error do
   defp expectation(:url), do: "a URL"
   defp expectation({:const, value}), do: JSON.encode!(value)
   defp expectation({:one_of, values}), do: one_of(values)
+  defp expectation({:any, types}), do: types |> Enum.map(&expectation/1) |> one_of()
   defp expectation({:integer, first..last//_}), do: "an integer from #{first} to #{last}"
   defp expectation({:identifier, {:only, types}}), do: "an identifier of type #{one_of(types)}"
   defp expectation({:identifier, {:except, []}}), do: "an identifier"

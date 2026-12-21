@@ -6,6 +6,7 @@ defmodule Stix.Generators do
   import StreamData
 
   alias Stix.Timestamp
+  alias Stix.V21.ObjectTypes
 
   # Pairs that must be in chronological order, as {earlier, later}.
   @ordered [
@@ -56,13 +57,33 @@ defmodule Stix.Generators do
   defp value(:hex), do: map(binary(min_length: 1), &Base.encode16/1)
   defp value(:hashes), do: map_of(custom_name(), text(), min_length: 1, max_length: 3)
 
-  defp value(:extensions) do
-    predefined = map(custom_name(), &(String.replace(&1, "_", "-") <> "-ext"))
+  defp value({:extensions, known}) do
+    custom = map(custom_name(), &(String.replace(&1, "_", "-") <> "-ext"))
     defined = map(constant("extension-definition"), &Stix.Identifier.generate/1)
-    map_of(one_of([predefined, defined]), json_value(), min_length: 1, max_length: 3)
+    predefined = for {key, module} <- known, into: %{}, do: {key, extension(module)}
+
+    with_type =
+      map(
+        tuple({member_of(ObjectTypes.extension_types()), map_of(custom_name(), json_value())}),
+        fn {type, properties} -> Map.put(properties, "extension_type", type) end
+      )
+
+    gen all others <- map_of(custom, json_value(), min_length: 1, max_length: 2),
+            defined <- map_of(defined, with_type, max_length: 2),
+            predefined <- optional_map(predefined) do
+      others |> Map.merge(defined) |> Map.merge(predefined)
+    end
   end
 
   defp value(:object), do: map_of(text(), json_value(), min_length: 1, max_length: 3)
+  defp value({:dictionary, type}), do: map_of(text(), value(type), min_length: 1, max_length: 3)
+  defp value({:any, types}), do: one_of(Enum.map(types, &value/1))
+  defp value({:one_of, values}), do: member_of(values)
+  defp value(:property_name), do: custom_name()
+  defp value(:float), do: one_of([float(), integer()])
+  defp value(:integer), do: integer()
+  defp value(:non_negative_integer), do: non_negative_integer()
+  defp value(:second_timestamp), do: timestamp(0..0)
 
   defp value({:struct, Stix.V21.ExternalReference}) do
     member_of([
@@ -78,8 +99,15 @@ defmodule Stix.Generators do
 
   defp value({:struct, module}), do: json_object(module)
 
+  # Some extensions need one of their optional properties.
+  defp extension(module) do
+    optional = for {_, :optional, _type, key} <- module.__properties__(), do: key
+    filter(json_object(module), fn json -> Enum.any?(optional, &is_map_key(json, &1)) end)
+  end
+
   defp text, do: string(:utf8, max_length: 20)
-  defp custom_name, do: map(string(?a..?z, min_length: 1, max_length: 10), &("x_" <> &1))
+  # Without the suffixes that need values of their own kind, such as _ref.
+  defp custom_name, do: map(string(?a..?z, min_length: 1, max_length: 10), &"x_#{&1}_v")
 
   @spec json_value() :: StreamData.t(term())
   def json_value do
@@ -110,6 +138,9 @@ defmodule Stix.Generators do
 
   defp valid(%{"type" => "marking-definition"} = map),
     do: Map.merge(%{"definition_type" => "x-acme", "definition" => %{"a" => 1}}, map)
+
+  defp valid(%{"extension_properties" => _, "extension_types" => types} = map),
+    do: %{map | "extension_types" => ["toplevel-property-extension" | types]}
 
   defp valid(%{"type" => "file"} = map) when not is_map_key(map, "hashes"),
     do: Map.put_new(map, "name", "a")

@@ -62,15 +62,19 @@ defmodule Stix.V21.Object do
       external_references: {:list, {:struct, Stix.V21.ExternalReference}},
       object_marking_refs: {:list, {:identifier, {:only, ["marking-definition"]}}},
       granular_markings: {:list, {:struct, Stix.V21.GranularMarking}},
-      extensions: :extensions
+      extensions: {:extensions, %{}}
     ]
 
     except = Keyword.get(opts, :except, [])
+    own = Keyword.get(opts, :required, []) ++ Keyword.get(opts, :optional, [])
     common = &Keyword.reject(&1, fn {name, _type} -> Atom.to_string(name) in except end)
 
     [
       required: common.(required) ++ Keyword.get(opts, :required, []),
-      optional: Keyword.get(opts, :optional, []) ++ common.(optional),
+      # A type can make a common property required, or give it a type of its own.
+      optional:
+        Keyword.get(opts, :optional, []) ++
+          Keyword.drop(common.(optional), Keyword.keys(own)),
       except: except,
       allow_reserved: Keyword.get(opts, :allow_reserved, [])
     ]

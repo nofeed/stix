@@ -32,16 +32,22 @@ defmodule Stix do
   the size of the input. Limit the size of what comes from the network first.
   """
   @spec decode(String.t()) :: {:ok, object()} | {:error, Error.t()}
-  def decode(json) when is_binary(json),
-    do: with({:ok, value} <- parse(json), do: V21.decode(value))
+  def decode(json) when is_binary(json), do: decode(json, [])
 
   @doc """
-  Decodes JSON, with the option `:mode`.
+  Decodes JSON, with these options; `decode/1` uses their defaults.
 
-    * `:strict`, the default, is the same as `decode/1`.
+    * `:mode`: `:strict`, the default, returns the first error. `:partial` takes
+      a bundle and leaves out its invalid objects. It returns the index and the
+      error of each of those; see `Stix.V21.Bundle.decode/2`.
 
-    * `:partial` takes a bundle and leaves out its invalid objects. It returns
-      the index and the error of each of those; see `Stix.V21.Bundle.decode/2`.
+    * `:extension_definitions`, a list of `Stix.V21.ExtensionDefinition`. The
+      extensions of the objects whose definition is known must have an
+      `extension_type` that it lists. In a bundle, the definitions among its
+      objects are known too, and those given win over them. Nothing is fetched.
+
+    * `:types`, a list of modules of custom types; see `Stix.V21.CustomObject`.
+      The default is the list in the application environment.
 
   Options that are not a keyword list, and any other option or mode, raise
   `ArgumentError`.
@@ -57,10 +63,27 @@ defmodule Stix do
           | {:ok, V21.Bundle.t(), [{non_neg_integer(), Error.t()}]}
           | {:error, Error.t()}
   def decode(json, opts) when is_binary(json) do
-    case V21.Bundle.mode!(opts) do
-      :strict -> decode(json)
-      :partial -> with {:ok, value} <- parse(json), do: V21.Bundle.decode(value, opts)
+    checked = V21.Bundle.options!(opts, V21.Bundle.decode_options())
+
+    with {:ok, value} <- parse(json) do
+      case {checked[:mode], value} do
+        # A bundle's own extension definitions must not win over those given.
+        {:strict, %{"type" => "bundle"}} ->
+          V21.Bundle.decode(value, opts)
+
+        {:strict, value} ->
+          decode_object(value, checked)
+
+        {:partial, value} ->
+          V21.Bundle.decode(value, opts)
+      end
     end
+  end
+
+  defp decode_object(value, checked) do
+    with {:ok, value} <- V21.CustomObject.decode_custom(value, checked[:types]),
+         {:ok, object} <- V21.decode(value),
+         do: V21.Bundle.check_extensions(object, checked[:extension_definitions])
   end
 
   defp parse(json) do

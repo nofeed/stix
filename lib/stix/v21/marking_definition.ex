@@ -84,6 +84,24 @@ defmodule Stix.V21.MarkingDefinition do
     }
   end
 
+  @doc false
+  # The published definition of the TLP 2.0 extension, from the same commit.
+  @spec tlp_extension_definition() :: Stix.V21.ExtensionDefinition.t()
+  def tlp_extension_definition do
+    %Stix.V21.ExtensionDefinition{
+      id: @tlp_2_extension,
+      created: %Timestamp{seconds: "2022-10-01T00:00:00", fraction: "000"},
+      modified: %Timestamp{seconds: "2022-10-01T00:00:00", fraction: "000"},
+      created_by_ref: "identity--b3bca3c2-1f3d-4b54-b44f-dac42c3a8f01",
+      name: "TLP 2.0",
+      description: "This defines TLP 2.0 as a STIX extension",
+      schema:
+        "https://github.com/oasis-open/cti-stix-common-objects/tree/master/extension-definition-specifications/tlp-2.0",
+      version: "1.0.0",
+      extension_types: ["property-extension"]
+    }
+  end
+
   @doc """
   Builds and validates a marking. `id` and `created` are generated unless given.
 

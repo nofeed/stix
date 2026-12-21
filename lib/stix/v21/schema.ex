@@ -29,6 +29,9 @@ defmodule Stix.V21.Schema do
   @doc "What decoding accepts in this type but building does not, for `Stix.V21.Vocabulary`."
   @callback deviations(struct()) :: [{Error.path(), String.t()}]
 
+  @doc "Checks what only building and new versions require."
+  @callback check_new(struct()) :: :ok | {:error, Error.t()}
+
   defmacro __using__(opts) do
     opts = expand_aliases(opts, __CALLER__)
 
@@ -87,7 +90,11 @@ defmodule Stix.V21.Schema do
       @impl true
       def deviations(_struct), do: []
 
-      defoverridable new: 1, decode: 1, validate: 1, deviations: 1
+      @doc false
+      @impl true
+      def check_new(_struct), do: :ok
+
+      defoverridable new: 1, decode: 1, validate: 1, deviations: 1, check_new: 1
 
       defimpl JSON.Encoder do
         def encode(struct, encoder), do: struct |> Schema.to_map() |> encoder.(encoder)
@@ -107,6 +114,8 @@ defmodule Stix.V21.Schema do
          {:ok, built} <- module.decode(map),
          :ok <- check_json_values(built),
          :ok <- check_reserved(built),
+         :ok <- check_suffixes(built),
+         :ok <- module.check_new(built),
          do: {:ok, built}
   end
 
@@ -224,13 +233,105 @@ defmodule Stix.V21.Schema do
   @spec check_json_values(struct()) :: :ok | {:error, Error.t()}
   def check_json_values(%module{custom: custom} = struct) do
     open =
-      for {name, _presence, type, key} when type in [:extensions, :object] <-
-            module.__properties__(),
-          do: {key, Map.fetch!(struct, name)}
+      for {name, _presence, type, key} <- module.__properties__(),
+          type == :object or match?({:extensions, _known}, type),
+          do: {key, open(type, Map.fetch!(struct, name))}
 
     with {:ok, _} <-
            Property.collect([{"custom", custom} | open], &Property.cast(:json_value, &1)),
          do: check_nested(struct, fn _type, nested -> check_json_values(nested) end)
+  end
+
+  defp check_suffixes(struct) do
+    case suffix_violations(struct) do
+      [{_path, error} | _] -> {:error, error}
+      [] -> check_nested(struct, &check_suffixes/2)
+    end
+  end
+
+  defp check_suffixes(Stix.V21, _object), do: :ok
+  defp check_suffixes(_type, struct), do: check_suffixes(struct)
+
+  @doc false
+  # Names in custom properties and extensions, at any depth, whose suffix says
+  # what their value is (section 3.1), with the path of the name and the error.
+  # Only this struct's own: not those of nested structs.
+  @spec suffix_violations(struct()) :: [{Error.path(), Error.t()}]
+  def suffix_violations(%module{custom: custom} = struct) do
+    open =
+      for {name, _presence, {:extensions, _known} = type, key} <- module.__properties__(),
+          value = Map.fetch!(struct, name),
+          is_map(value),
+          do: {[key], open(type, value)}
+
+    # Custom properties sit beside the others, which an encoding can be of.
+    violations(custom, ["custom"], to_map(struct)) ++
+      Enum.flat_map(open, fn {path, value} -> violations(value, path) end)
+  end
+
+  defp violations(%{} = map, path) when not is_struct(map), do: violations(map, path, map)
+
+  defp violations([_ | _] = values, path) do
+    if List.improper?(values),
+      do: [],
+      else:
+        values |> Enum.with_index() |> Enum.flat_map(fn {v, i} -> violations(v, path ++ [i]) end)
+  end
+
+  defp violations(_value, _path), do: []
+
+  # `siblings` are the names beside them, for encodings.
+  defp violations(map, path, siblings) do
+    Enum.flat_map(Enum.sort(map), fn {name, value} ->
+      own =
+        case is_binary(name) && suffix(name, value, siblings) do
+          {:error, error} -> [{path ++ [name], %{error | path: path ++ [name | error.path]}}]
+          _ok -> []
+        end
+
+      own ++ violations(value, path ++ [name])
+    end)
+  end
+
+  defp suffix(name, value, map) do
+    cond do
+      String.ends_with?(name, "_refs") ->
+        Property.cast({:list, {:identifier, {:except, []}}}, value)
+
+      String.ends_with?(name, "_ref") ->
+        Property.cast({:identifier, {:except, []}}, value)
+
+      String.ends_with?(name, "_hex") ->
+        Property.cast(:hex, value)
+
+      String.ends_with?(name, "_bin") ->
+        Property.cast(:binary, value)
+
+      String.ends_with?(name, "_enc") ->
+        encoded(String.replace_suffix(name, "_enc", ""), map)
+
+      true ->
+        :ok
+    end
+  end
+
+  # An encoding needs the property that it is the encoding of.
+  defp encoded(base, map),
+    do: if(is_map_key(map, base), do: :ok, else: Error.new({:without, base}))
+
+  # Predefined extensions are structs, which `check_nested/2` checks.
+  defp open({:extensions, known}, %{} = extensions), do: Map.drop(extensions, Map.keys(known))
+  defp open(_type, value), do: value
+
+  @doc false
+  # Fails unless one of the optional properties is present.
+  @spec check_any_optional(struct()) :: :ok | {:error, Error.t()}
+  def check_any_optional(%module{} = struct) do
+    names = for {name, :optional, _type, _key} <- module.__properties__(), do: name
+
+    if Enum.any?(names, &(Map.fetch!(struct, &1) != nil)),
+      do: :ok,
+      else: Error.new({:any_of, Enum.map(names, &Atom.to_string/1)})
   end
 
   defp check_reserved(%module{custom: custom} = struct) do
@@ -256,6 +357,15 @@ defmodule Stix.V21.Schema do
   defp check_value({{:list, type}, values}, check) do
     values
     |> Enum.with_index(&{&2, {type, &1}})
+    |> Property.collect(&check_value(&1, check))
+  end
+
+  defp check_value({{:extensions, known}, extensions}, check) do
+    for(
+      {key, module} <- known,
+      is_map_key(extensions, key),
+      do: {key, {{:struct, module}, extensions[key]}}
+    )
     |> Property.collect(&check_value(&1, check))
   end
 

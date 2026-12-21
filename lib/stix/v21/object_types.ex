@@ -9,6 +9,11 @@ defmodule Stix.V21.ObjectTypes do
     ~w(relationship sighting bundle language-content marking-definition extension-definition)
   end
 
+  # The kinds of extension (section 10.9).
+  @spec extension_types() :: [String.t(), ...]
+  def extension_types,
+    do: ~w(new-sdo new-sco new-sro property-extension toplevel-property-extension)
+
   # Domain objects (section 4).
   @spec domain() :: [String.t()]
   def domain do

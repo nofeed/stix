@@ -3,7 +3,7 @@ defmodule Stix.V21.Property do
   # The STIX data types (section 2): how each is validated and typed.
 
   alias Stix.{Error, Identifier, Timestamp}
-  alias Stix.V21.Address
+  alias Stix.V21.{Address, ObjectTypes}
 
   @type type ::
           :string
@@ -13,8 +13,13 @@ defmodule Stix.V21.Property do
           | :url
           | :language
           | :hashes
-          | :extensions
           | :object
+          | :float
+          | :integer
+          | :non_negative_integer
+          | :second_timestamp
+          | :property_name
+          | :binary
           | :json_value
           | :selector
           | :relationship_type
@@ -24,11 +29,18 @@ defmodule Stix.V21.Property do
           | :domain_name
           | :email_address
           | {:const, String.t()}
+          | {:one_of, [String.t(), ...]}
           | {:integer, Range.t()}
           | {:open_vocab, String.t()}
           | {:identifier, {:only | :except, [String.t()]}}
           | {:struct, module()}
           | {:list, type()}
+          | {:dictionary, type()}
+          | {:any, [type(), ...]}
+          | {:extensions, %{String.t() => module()}}
+
+  # Integers that JSON parsers read exactly (section 2.7).
+  @max_integer 9_007_199_254_740_991
 
   # Validates a value, converting it to its Elixir representation.
   @spec cast(type(), term()) :: {:ok, term()} | {:error, Error.t()}
@@ -49,17 +61,34 @@ defmodule Stix.V21.Property do
 
   def cast({:list, _type}, _value), do: Error.new({:expected, :list})
 
-  def cast(type, value) when type in [:hashes, :extensions, :object] and value == %{},
-    do: Error.new(:empty)
+  def cast({:any, types} = type, value) do
+    if Enum.any?(types, &match?({:ok, _}, cast(&1, value))),
+      do: {:ok, value},
+      else: Error.new({:expected, type})
+  end
 
-  def cast(type, value) when type in [:hashes, :extensions, :object] do
-    if string_keys?(value) do
-      entries = for {key, _} = entry <- value, do: {key, entry}
-      with {:ok, _entries} <- collect(entries, &entry(type, &1)), do: {:ok, value}
-    else
-      Error.new({:expected, :map_with_string_keys})
+  def cast(:second_timestamp = type, value) do
+    case cast(:timestamp, value) do
+      {:ok, %Timestamp{fraction: ""} = timestamp} -> {:ok, timestamp}
+      _other -> Error.new({:expected, type})
     end
   end
+
+  # Predefined extensions become structs, and the others stay as they are.
+  def cast({:extensions, known}, value) do
+    predefined =
+      for {key, module} <- known,
+          is_map(value),
+          is_map_key(value, key),
+          do: {key, {key, module, Map.fetch!(value, key)}}
+
+    with {:ok, value} <- cast(:extensions, value),
+         {:ok, structs} <- collect(predefined, &decode_extension/1),
+         do: {:ok, Map.merge(value, Map.new(structs))}
+  end
+
+  def cast(type, value) when type in [:hashes, :extensions, :object], do: cast_map(type, value)
+  def cast({:dictionary, _type} = type, value), do: cast_map(type, value)
 
   # `length/1` fails the guard for an improper list.
   def cast(:json_value = type, [_ | _] = values) when is_integer(length(values)),
@@ -85,6 +114,20 @@ defmodule Stix.V21.Property do
 
   def cast(type, value) do
     if valid?(type, value), do: {:ok, value}, else: Error.new({:expected, type})
+  end
+
+  defp decode_extension({key, module, extension}),
+    do: with({:ok, struct} <- module.decode(extension), do: {:ok, {key, struct}})
+
+  defp cast_map(_type, value) when value == %{}, do: Error.new(:empty)
+
+  defp cast_map(type, value) do
+    if string_keys?(value) do
+      entries = for {key, _} = entry <- value, do: {key, entry}
+      with {:ok, _entries} <- collect(entries, &entry(type, &1)), do: {:ok, value}
+    else
+      Error.new({:expected, :map_with_string_keys})
+    end
   end
 
   # Applies `fun` to each value, stopping at the first error and adding that
@@ -137,9 +180,17 @@ defmodule Stix.V21.Property do
   def typespec({:struct, module}), do: quote(do: unquote(module).t())
   def typespec({:list, type}), do: quote(do: nonempty_list(unquote(typespec(type))))
   def typespec(:hashes), do: quote(do: %{String.t() => String.t()})
-  def typespec(type) when type in [:extensions, :object], do: quote(do: %{String.t() => term()})
+  def typespec({:extensions, _known}), do: quote(do: %{String.t() => term()})
+  def typespec(:object), do: quote(do: %{String.t() => term()})
+  def typespec({:dictionary, type}), do: quote(do: %{String.t() => unquote(typespec(type))})
 
-  def typespec(type) when type in [:timestamp, :millisecond_timestamp],
+  def typespec({:any, types}),
+    do: types |> Enum.map(&typespec/1) |> Enum.reduce(&{:|, [], [&2, &1]})
+
+  def typespec(:float), do: quote(do: number())
+  def typespec(type) when type in [:integer, :non_negative_integer], do: quote(do: integer())
+
+  def typespec(type) when type in [:timestamp, :millisecond_timestamp, :second_timestamp],
     do: quote(do: Stix.Timestamp.t())
 
   def typespec(_text), do: quote(do: String.t())
@@ -147,11 +198,17 @@ defmodule Stix.V21.Property do
   defp valid?({:const, expected}, value), do: value == expected
   defp valid?(:string, value), do: is_binary(value) and String.valid?(value)
   defp valid?(:boolean, value), do: is_boolean(value)
+  defp valid?(:float, value), do: is_number(value)
+  defp valid?({:one_of, values}, value), do: value in values
+  defp valid?(:property_name, value), do: is_binary(value) and name?(value)
+  defp valid?(:binary, value), do: is_binary(value) and match?({:ok, _}, Base.decode64(value))
 
   defp valid?(:json_value, value),
     do: is_number(value) or value in [nil, true, false, []] or valid?(:string, value)
 
   defp valid?({:integer, range}, value), do: is_integer(value) and value in range
+  defp valid?(:integer, value), do: valid?({:integer, -@max_integer..@max_integer}, value)
+  defp valid?(:non_negative_integer, value), do: valid?({:integer, 0..@max_integer}, value)
 
   defp valid?({:identifier, constraint}, value) do
     case Identifier.type(value) do
@@ -229,8 +286,10 @@ defmodule Stix.V21.Property do
     end
   end
 
+  # Extensions with a definition say which kind they are (section 3.2).
   defp entry(:extensions, {"extension-definition--" <> _ = key, value}) do
     with {:ok, _key} <- cast({:identifier, {:only, ["extension-definition"]}}, key),
+         :ok <- check_extension_type(value),
          do: {:ok, value}
   end
 
@@ -243,6 +302,24 @@ defmodule Stix.V21.Property do
   defp entry(:extensions, _entry), do: Error.new({:expected, :extension_key})
 
   defp entry(:object, {_key, value}), do: {:ok, value}
+  defp entry({:dictionary, type}, {_key, value}), do: cast(type, value)
+
+  defp check_extension_type(extension) do
+    cond do
+      not string_keys?(extension) ->
+        Error.new({:expected, :map_with_string_keys})
+
+      not is_map_key(extension, "extension_type") ->
+        Error.new(:required, ["extension_type"])
+
+      true ->
+        type = {:one_of, ObjectTypes.extension_types()}
+
+        with {:ok, _} <-
+               collect([{"extension_type", extension["extension_type"]}], &cast(type, &1)),
+             do: :ok
+    end
+  end
 
   defp hash?("MD5", value), do: hex?(value, 32)
   defp hash?("SHA-1", value), do: hex?(value, 40)
