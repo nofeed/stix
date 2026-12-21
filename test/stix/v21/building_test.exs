@@ -101,6 +101,55 @@ defmodule Stix.V21.BuildingTest do
     end
   end
 
+  describe "names with a suffix when building" do
+    test "need the kind of value that the suffix says, at any depth" do
+      id = "identity--#{@uuid}"
+      identifier = {:expected, {:identifier, {:except, []}}}
+
+      # The custom properties, the error, and the path of the name that is listed.
+      for {custom, reason, path, listed} <- [
+            {%{"x_a_ref" => "a"}, identifier, ["x_a_ref"], ["x_a_ref"]},
+            {%{"x_a_refs" => [id, "a"]}, identifier, ["x_a_refs", 1], ["x_a_refs"]},
+            {%{"x_a_refs" => []}, :empty, ["x_a_refs"], ["x_a_refs"]},
+            {%{"x_a_hex" => "abc"}, {:expected, :hex}, ["x_a_hex"], ["x_a_hex"]},
+            {%{"x_a_bin" => "a"}, {:expected, :binary}, ["x_a_bin"], ["x_a_bin"]},
+            {%{"x_a_enc" => "utf-8"}, {:without, "x_a"}, ["x_a_enc"], ["x_a_enc"]},
+            {%{"x_a" => [%{"b_ref" => 1}]}, identifier, ["x_a", 0, "b_ref"], ["x_a", 0, "b_ref"]}
+          ] do
+        assert {:error, %Error{reason: ^reason, path: found}} =
+                 Identity.new(name: "a", custom: custom)
+
+        assert found == ["custom" | path]
+
+        # Decoding keeps them, and lists each name.
+        {:ok, identity} = V21.decode(Map.merge(minimal("identity"), custom))
+        assert Vocabulary.non_suggested(identity) == [{["custom" | listed], List.last(listed)}]
+      end
+
+      valid = %{
+        "x_a_ref" => id,
+        "x_a_refs" => [id],
+        "x_a_hex" => "ab",
+        "x_a_bin" => "YWI=",
+        "x_a" => "b",
+        "x_a_enc" => "utf-8"
+      }
+
+      assert {:ok, _identity} = Identity.new(name: "a", custom: valid)
+    end
+
+    test "are checked in extensions, but not in the objects of a bundle" do
+      key = "extension-definition--#{@uuid}"
+      extensions = %{key => %{"extension_type" => "property-extension", "rank_ref" => 5}}
+
+      assert {:error, %Error{path: ["extensions", ^key, "rank_ref"]}} =
+               Identity.new(name: "a", extensions: extensions)
+
+      {:ok, identity} = V21.decode(Map.put(minimal("identity"), "extensions", extensions))
+      assert {:ok, _bundle} = Bundle.new(objects: [identity])
+    end
+  end
+
   describe "created and modified when building" do
     test "take a DateTime of any precision, with at least milliseconds" do
       for {created, modified, created_text, modified_text} <- [

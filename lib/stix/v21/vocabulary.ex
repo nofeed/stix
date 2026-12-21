@@ -7,7 +7,7 @@ defmodule Stix.V21.Vocabulary do
   """
 
   alias Stix.{Error, Timestamp}
-  alias Stix.V21.{Bundle, ExtensionDefinition}
+  alias Stix.V21.{Bundle, ExtensionDefinition, Schema}
 
   @doc """
   Returns the suggested values of a vocabulary. Raises if there is none by that name.
@@ -213,7 +213,10 @@ defmodule Stix.V21.Vocabulary do
           not is_map_key(definitions, key),
           do: {["extensions", key], key}
 
-    terms ++ module.deviations(struct) ++ reserved ++ undefined
+    suffixed = for {path, _error} <- Schema.suffix_violations(struct), do: {path, List.last(path)}
+
+    # A reserved name can also have the wrong value for its suffix.
+    Enum.uniq(terms ++ module.deviations(struct) ++ reserved ++ suffixed ++ undefined)
   end
 
   defp walk({:open_vocab, name}, term, _definitions),

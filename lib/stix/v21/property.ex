@@ -19,6 +19,7 @@ defmodule Stix.V21.Property do
           | :non_negative_integer
           | :second_timestamp
           | :property_name
+          | :binary
           | :json_value
           | :selector
           | :relationship_type
@@ -200,6 +201,7 @@ defmodule Stix.V21.Property do
   defp valid?(:float, value), do: is_number(value)
   defp valid?({:one_of, values}, value), do: value in values
   defp valid?(:property_name, value), do: is_binary(value) and name?(value)
+  defp valid?(:binary, value), do: is_binary(value) and match?({:ok, _}, Base.decode64(value))
 
   defp valid?(:json_value, value),
     do: is_number(value) or value in [nil, true, false, []] or valid?(:string, value)

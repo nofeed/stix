@@ -114,6 +114,7 @@ defmodule Stix.V21.Schema do
          {:ok, built} <- module.decode(map),
          :ok <- check_json_values(built),
          :ok <- check_reserved(built),
+         :ok <- check_suffixes(built),
          :ok <- module.check_new(built),
          do: {:ok, built}
   end
@@ -240,6 +241,78 @@ defmodule Stix.V21.Schema do
            Property.collect([{"custom", custom} | open], &Property.cast(:json_value, &1)),
          do: check_nested(struct, fn _type, nested -> check_json_values(nested) end)
   end
+
+  defp check_suffixes(struct) do
+    case suffix_violations(struct) do
+      [{_path, error} | _] -> {:error, error}
+      [] -> check_nested(struct, &check_suffixes/2)
+    end
+  end
+
+  defp check_suffixes(Stix.V21, _object), do: :ok
+  defp check_suffixes(_type, struct), do: check_suffixes(struct)
+
+  @doc false
+  # Names in custom properties and extensions, at any depth, whose suffix says
+  # what their value is (section 3.1), with the path of the name and the error.
+  # Only this struct's own: not those of nested structs.
+  @spec suffix_violations(struct()) :: [{Error.path(), Error.t()}]
+  def suffix_violations(%module{custom: custom} = struct) do
+    open =
+      for {name, _presence, {:extensions, _known} = type, key} <- module.__properties__(),
+          value = Map.fetch!(struct, name),
+          is_map(value),
+          do: {[key], open(type, value)}
+
+    Enum.flat_map([{["custom"], custom} | open], fn {path, value} -> violations(value, path) end)
+  end
+
+  defp violations(%{} = map, path) when not is_struct(map) do
+    Enum.flat_map(Enum.sort(map), fn {name, value} ->
+      own =
+        case is_binary(name) && suffix(name, value, map) do
+          {:error, error} -> [{path ++ [name], %{error | path: path ++ [name | error.path]}}]
+          _ok -> []
+        end
+
+      own ++ violations(value, path ++ [name])
+    end)
+  end
+
+  defp violations([_ | _] = values, path) do
+    if List.improper?(values),
+      do: [],
+      else:
+        values |> Enum.with_index() |> Enum.flat_map(fn {v, i} -> violations(v, path ++ [i]) end)
+  end
+
+  defp violations(_value, _path), do: []
+
+  defp suffix(name, value, map) do
+    cond do
+      String.ends_with?(name, "_refs") ->
+        Property.cast({:list, {:identifier, {:except, []}}}, value)
+
+      String.ends_with?(name, "_ref") ->
+        Property.cast({:identifier, {:except, []}}, value)
+
+      String.ends_with?(name, "_hex") ->
+        Property.cast(:hex, value)
+
+      String.ends_with?(name, "_bin") ->
+        Property.cast(:binary, value)
+
+      String.ends_with?(name, "_enc") ->
+        encoded(String.replace_suffix(name, "_enc", ""), map)
+
+      true ->
+        :ok
+    end
+  end
+
+  # An encoding needs the property that it is the encoding of.
+  defp encoded(base, map),
+    do: if(is_map_key(map, base), do: :ok, else: Error.new({:without, base}))
 
   # Predefined extensions are structs, which `check_nested/2` checks.
   defp open({:extensions, known}, %{} = extensions), do: Map.drop(extensions, Map.keys(known))

@@ -30,6 +30,7 @@ defmodule Stix.Error do
           | :email_address
           | :extension_key
           | :float
+          | :binary
           | :integer
           | :non_negative_integer
           | :hash
@@ -76,6 +77,7 @@ defmodule Stix.Error do
           | {:any_of, [String.t()]}
           | {:only_one_of, [String.t()]}
           | {:only_with, property :: String.t(), value :: String.t()}
+          | {:without, property :: String.t()}
           | {:not_before, String.t()}
           | {:after, String.t()}
           | {:duplicate_key, String.t()}
@@ -131,6 +133,8 @@ defmodule Stix.Error do
   defp describe({:any_of, names}), do: "needs at least one of #{Enum.join(names, ", ")}"
   defp describe({:only_one_of, names}), do: "needs exactly one of #{Enum.join(names, ", ")}"
 
+  defp describe({:without, property}), do: "is not allowed without #{property}"
+
   defp describe({:only_with, property, value}),
     do: "is only allowed when #{property} has #{value}"
 
@@ -161,6 +165,7 @@ defmodule Stix.Error do
   defp expectation(:language), do: "an RFC 5646 language tag"
   defp expectation(:list), do: "a list"
   defp expectation(:float), do: "a number"
+  defp expectation(:binary), do: "base64 text"
   defp expectation(:integer), do: "an integer from -(2^53 - 1) to 2^53 - 1"
   defp expectation(:non_negative_integer), do: "an integer from 0 to 2^53 - 1"
   defp expectation(:map_with_string_keys), do: "a map with string keys"
