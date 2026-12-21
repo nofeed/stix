@@ -147,6 +147,7 @@ file.extensions["pdf-ext"].version     # 0.4
 An extension under an `extension-definition--` key needs an `extension_type`, also when decoding.
 Feeds that leave it out, or give one outside the five kinds, now fail to decode. Decode their
 bundles with `mode: :partial` to keep the other objects.
+
 Building checks custom properties named `*_ref`, `*_refs`, `*_hex`, `*_bin` and `*_enc`, and the
 patterns of indicators whose `pattern_type` is `stix`.
 

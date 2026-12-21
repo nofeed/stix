@@ -95,14 +95,8 @@ defmodule Stix.V21 do
   def decode(value), do: decode(value, [])
 
   @doc """
-  Validates decoded JSON into the struct for its type, with these options:
-
-    * `:extension_definitions`, a list of `Stix.V21.ExtensionDefinition`. The
-      extensions whose definition is known must have an `extension_type` that it
-      lists. The published TLP 2.0 extension is always known. Nothing is fetched.
-
-    * `:types`, a list of modules of custom types; see `Stix.V21.CustomObject`.
-      The default is the list in the application environment.
+  Validates decoded JSON into the struct for its type, with the options
+  `:extension_definitions` and `:types` of `Stix.V21.Bundle.decode/2`.
 
   A bundle is decoded as `Stix.V21.Bundle.decode/2` does. Options that are not a
   keyword list, and any other option, raise `ArgumentError`.
