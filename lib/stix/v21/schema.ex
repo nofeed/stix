@@ -224,13 +224,28 @@ defmodule Stix.V21.Schema do
   @spec check_json_values(struct()) :: :ok | {:error, Error.t()}
   def check_json_values(%module{custom: custom} = struct) do
     open =
-      for {name, _presence, type, key} when type in [:extensions, :object] <-
-            module.__properties__(),
-          do: {key, Map.fetch!(struct, name)}
+      for {name, _presence, type, key} <- module.__properties__(),
+          type == :object or match?({:extensions, _known}, type),
+          do: {key, open(type, Map.fetch!(struct, name))}
 
     with {:ok, _} <-
            Property.collect([{"custom", custom} | open], &Property.cast(:json_value, &1)),
          do: check_nested(struct, fn _type, nested -> check_json_values(nested) end)
+  end
+
+  # Predefined extensions are structs, which `check_nested/2` checks.
+  defp open({:extensions, known}, %{} = extensions), do: Map.drop(extensions, Map.keys(known))
+  defp open(_type, value), do: value
+
+  @doc false
+  # Fails unless one of the optional properties is present.
+  @spec check_any_optional(struct()) :: :ok | {:error, Error.t()}
+  def check_any_optional(%module{} = struct) do
+    names = for {name, :optional, _type, _key} <- module.__properties__(), do: name
+
+    if Enum.any?(names, &(Map.fetch!(struct, &1) != nil)),
+      do: :ok,
+      else: Error.new({:any_of, Enum.map(names, &Atom.to_string/1)})
   end
 
   defp check_reserved(%module{custom: custom} = struct) do
@@ -256,6 +271,15 @@ defmodule Stix.V21.Schema do
   defp check_value({{:list, type}, values}, check) do
     values
     |> Enum.with_index(&{&2, {type, &1}})
+    |> Property.collect(&check_value(&1, check))
+  end
+
+  defp check_value({{:extensions, known}, extensions}, check) do
+    for(
+      {key, module} <- known,
+      is_map_key(extensions, key),
+      do: {key, {{:struct, module}, extensions[key]}}
+    )
     |> Property.collect(&check_value(&1, check))
   end
 

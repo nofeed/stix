@@ -56,13 +56,25 @@ defmodule Stix.Generators do
   defp value(:hex), do: map(binary(min_length: 1), &Base.encode16/1)
   defp value(:hashes), do: map_of(custom_name(), text(), min_length: 1, max_length: 3)
 
-  defp value(:extensions) do
-    predefined = map(custom_name(), &(String.replace(&1, "_", "-") <> "-ext"))
+  defp value({:extensions, known}) do
+    custom = map(custom_name(), &(String.replace(&1, "_", "-") <> "-ext"))
     defined = map(constant("extension-definition"), &Stix.Identifier.generate/1)
-    map_of(one_of([predefined, defined]), json_value(), min_length: 1, max_length: 3)
+    predefined = for {key, module} <- known, into: %{}, do: {key, extension(module)}
+
+    gen all others <-
+              map_of(one_of([custom, defined]), json_value(), min_length: 1, max_length: 3),
+            predefined <- optional_map(predefined) do
+      Map.merge(others, predefined)
+    end
   end
 
   defp value(:object), do: map_of(text(), json_value(), min_length: 1, max_length: 3)
+  defp value({:dictionary, type}), do: map_of(text(), value(type), min_length: 1, max_length: 3)
+  defp value({:any, types}), do: one_of(Enum.map(types, &value/1))
+  defp value(:float), do: one_of([float(), integer()])
+  defp value(:integer), do: integer()
+  defp value(:non_negative_integer), do: non_negative_integer()
+  defp value(:second_timestamp), do: timestamp(0..0)
 
   defp value({:struct, Stix.V21.ExternalReference}) do
     member_of([
@@ -77,6 +89,12 @@ defmodule Stix.Generators do
   end
 
   defp value({:struct, module}), do: json_object(module)
+
+  # Some extensions need one of their optional properties.
+  defp extension(module) do
+    optional = for {_, :optional, _type, key} <- module.__properties__(), do: key
+    filter(json_object(module), fn json -> Enum.any?(optional, &is_map_key(json, &1)) end)
+  end
 
   defp text, do: string(:utf8, max_length: 20)
   defp custom_name, do: map(string(?a..?z, min_length: 1, max_length: 10), &("x_" <> &1))

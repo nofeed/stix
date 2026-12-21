@@ -10,7 +10,19 @@ defmodule Stix.V21.File do
   Only one hash contributes to the identifier: the first of MD5, SHA-1, SHA-256
   and SHA-512 that it has, or else the one whose name sorts first.
 
-  The contents of `extensions` are not checked.
+  The predefined extensions in `extensions` are structs: `"archive-ext"` is a
+  `Stix.V21.File.ArchiveExt`, `"ntfs-ext"` a `Stix.V21.File.NTFSExt`, `"pdf-ext"` a
+  `Stix.V21.File.PDFExt`, `"raster-image-ext"` a `Stix.V21.File.RasterImageExt` and
+  `"windows-pebinary-ext"` a `Stix.V21.File.WindowsPEBinaryExt`. Other extensions
+  stay as they are.
+
+      iex> {:ok, file} =
+      ...>   Stix.V21.File.new(
+      ...>     name: "example.pdf",
+      ...>     extensions: %{"pdf-ext" => %{"version" => "1.7"}}
+      ...>   )
+      iex> file.extensions["pdf-ext"].version
+      "1.7"
   """
 
   alias Stix.Error
@@ -21,7 +33,7 @@ defmodule Stix.V21.File do
     id_from: [:hashes, :name, :extensions, :parent_directory_ref],
     optional: [
       hashes: :hashes,
-      size: {:integer, 0..9_007_199_254_740_991},
+      size: :non_negative_integer,
       name: :string,
       name_enc: :string,
       magic_number_hex: :hex,
@@ -32,7 +44,16 @@ defmodule Stix.V21.File do
       parent_directory_ref: {:identifier, {:only, ["directory"]}},
       contains_refs:
         {:list, {:identifier, {:except, ObjectTypes.domain() ++ ObjectTypes.non_core()}}},
-      content_ref: {:identifier, {:only, ["artifact"]}}
+      content_ref: {:identifier, {:only, ["artifact"]}},
+      extensions:
+        {:extensions,
+         %{
+           "archive-ext" => Stix.V21.File.ArchiveExt,
+           "ntfs-ext" => Stix.V21.File.NTFSExt,
+           "pdf-ext" => Stix.V21.File.PDFExt,
+           "raster-image-ext" => Stix.V21.File.RasterImageExt,
+           "windows-pebinary-ext" => Stix.V21.File.WindowsPEBinaryExt
+         }}
     ]
 
   @impl true

@@ -16,7 +16,7 @@ defmodule Stix.V21.Vocabulary do
   | `attack-motivation-ov` | intrusion set, threat actor: `primary_motivation`, `secondary_motivations`; threat actor: `personal_motivations` |
   | `attack-resource-level-ov` | intrusion set, threat actor: `resource_level` |
   | `definition_type` (the specification gives it no name) | marking definition: `definition_type` |
-  | `hash-algorithm-ov` | external reference, file: names in `hashes` |
+  | `hash-algorithm-ov` | external reference, file and its extensions: names in `hashes` and `file_header_hashes` |
   | `identity-class-ov` | identity: `identity_class` |
   | `implementation-language-ov` | malware: `implementation_languages` |
   | `indicator-type-ov` | indicator: `indicator_types` |
@@ -30,6 +30,7 @@ defmodule Stix.V21.Vocabulary do
   | `threat-actor-sophistication-ov` | threat actor: `sophistication` |
   | `threat-actor-type-ov` | threat actor: `threat_actor_types` |
   | `tool-type-ov` | tool: `tool_types` |
+  | `windows-pebinary-type-ov` | file, Windows PE binary extension: `pe_type` |
 
       iex> Stix.V21.Vocabulary.values("pattern-type-ov")
       ["stix", "pcre", "sigma", "snort", "suricata", "yara"]
@@ -157,6 +158,8 @@ defmodule Stix.V21.Vocabulary do
     )
   end
 
+  def values("windows-pebinary-type-ov"), do: ~w(dll exe sys)
+
   @doc """
   Lists the terms of an object that its vocabularies do not suggest, including
   custom hash names, each with its path.
@@ -201,6 +204,13 @@ defmodule Stix.V21.Vocabulary do
 
   defp walk(:millisecond_timestamp, timestamp),
     do: if(Timestamp.milliseconds?(timestamp), do: [], else: [{[], to_string(timestamp)}])
+
+  defp walk({:extensions, known}, extensions) do
+    for {key, _module} <- known,
+        is_map_key(extensions, key),
+        {path, term} <- non_suggested(extensions[key]),
+        do: {[key | path], term}
+  end
 
   defp walk(:hashes, hashes),
     do: for(name <- Map.keys(hashes) -- values("hash-algorithm-ov"), do: {[name], name})

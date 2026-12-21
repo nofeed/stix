@@ -103,8 +103,11 @@ defmodule Stix.V21.Observable do
           into: %{},
           do: {Atom.to_string(name), contribution(name, value)}
 
-    with {:ok, content} <- Property.cast(:json_value, content),
-         do: {:ok, Identifier.generate(object.type, CanonicalJSON.encode(content))}
+    # Encoding turns nested structs, such as predefined extensions, into JSON.
+    with {:ok, json} <- Schema.encode(content),
+         do:
+           {:ok,
+            Identifier.generate(object.type, json |> JSON.decode!() |> CanonicalJSON.encode())}
   end
 
   # Only one hash contributes: the first of these, or else of all the names in

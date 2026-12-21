@@ -62,7 +62,7 @@ defmodule Stix.V21.Object do
       external_references: {:list, {:struct, Stix.V21.ExternalReference}},
       object_marking_refs: {:list, {:identifier, {:only, ["marking-definition"]}}},
       granular_markings: {:list, {:struct, Stix.V21.GranularMarking}},
-      extensions: :extensions
+      extensions: {:extensions, %{}}
     ]
 
     except = Keyword.get(opts, :except, [])
@@ -70,7 +70,10 @@ defmodule Stix.V21.Object do
 
     [
       required: common.(required) ++ Keyword.get(opts, :required, []),
-      optional: Keyword.get(opts, :optional, []) ++ common.(optional),
+      # A type can give a common property a type of its own.
+      optional:
+        Keyword.get(opts, :optional, []) ++
+          Keyword.drop(common.(optional), Keyword.keys(Keyword.get(opts, :optional, []))),
       except: except,
       allow_reserved: Keyword.get(opts, :allow_reserved, [])
     ]

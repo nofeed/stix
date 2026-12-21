@@ -32,7 +32,7 @@ defmodule Stix.ErrorTest do
     {:ok, types} = Code.Typespec.fetch_types(Error)
     {:type, _, :union, members} = for({:type, {:expected, t, []}} <- types, do: t) |> hd()
     atoms = for {:atom, _, name} <- members, do: name
-    assert length(atoms) == 25
+    assert length(atoms) == 29
 
     for name <- atoms do
       message = Exception.message(%Error{reason: {:expected, name}})
@@ -45,6 +45,7 @@ defmodule Stix.ErrorTest do
           {{:const, %Stix.Timestamp{seconds: "2017-01-20T00:00:00"}}, ~s("2017-01-20T00:00:00Z")},
           {{:const, %{"tlp" => "red"}}, ~s({"tlp":"red"})},
           {{:integer, 0..100}, "an integer from 0 to 100"},
+          {{:any, [:string, {:integer, 0..1}]}, "a string or an integer from 0 to 1"},
           {{:identifier, {:only, ["file", "artifact"]}},
            "an identifier of type file or artifact"},
           {{:identifier, {:except, []}}, "an identifier"},
