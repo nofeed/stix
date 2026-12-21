@@ -109,12 +109,14 @@ defmodule Stix.Generators do
   # Without the suffixes that need values of their own kind, such as _ref.
   defp custom_name, do: map(string(?a..?z, min_length: 1, max_length: 10), &"x_#{&1}_v")
 
+  # Nested maps are built from pairs: `tree/2` makes the inner sizes so small
+  # that `map_of/3` sometimes cannot find distinct keys and raises.
   @spec json_value() :: StreamData.t(term())
   def json_value do
     tree(one_of([text(), integer(), float(), boolean(), constant(nil)]), fn leaf ->
-      one_of([list_of(leaf, max_length: 3), map_of(text(), leaf, max_length: 3)])
-    end)
-  end
+      pairs = list_of(tuple({text(), leaf}), max_length: 3)
+      one_of([list_of(leaf, max_length: 3), map(pairs, &Map.new/1)])
+    end
 
   defp put_in_order(map), do: Enum.reduce(@ordered, map, &put_in_order/2)
 
