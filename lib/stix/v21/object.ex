@@ -66,14 +66,15 @@ defmodule Stix.V21.Object do
     ]
 
     except = Keyword.get(opts, :except, [])
+    own = Keyword.get(opts, :required, []) ++ Keyword.get(opts, :optional, [])
     common = &Keyword.reject(&1, fn {name, _type} -> Atom.to_string(name) in except end)
 
     [
       required: common.(required) ++ Keyword.get(opts, :required, []),
-      # A type can give a common property a type of its own.
+      # A type can make a common property required, or give it a type of its own.
       optional:
         Keyword.get(opts, :optional, []) ++
-          Keyword.drop(common.(optional), Keyword.keys(Keyword.get(opts, :optional, []))),
+          Keyword.drop(common.(optional), Keyword.keys(own)),
       except: except,
       allow_reserved: Keyword.get(opts, :allow_reserved, [])
     ]

@@ -71,6 +71,8 @@ defmodule Stix.Generators do
   defp value(:object), do: map_of(text(), json_value(), min_length: 1, max_length: 3)
   defp value({:dictionary, type}), do: map_of(text(), value(type), min_length: 1, max_length: 3)
   defp value({:any, types}), do: one_of(Enum.map(types, &value/1))
+  defp value({:one_of, values}), do: member_of(values)
+  defp value(:property_name), do: custom_name()
   defp value(:float), do: one_of([float(), integer()])
   defp value(:integer), do: integer()
   defp value(:non_negative_integer), do: non_negative_integer()
@@ -128,6 +130,9 @@ defmodule Stix.Generators do
 
   defp valid(%{"type" => "marking-definition"} = map),
     do: Map.merge(%{"definition_type" => "x-acme", "definition" => %{"a" => 1}}, map)
+
+  defp valid(%{"extension_properties" => _, "extension_types" => types} = map),
+    do: %{map | "extension_types" => ["toplevel-property-extension" | types]}
 
   defp valid(%{"type" => "file"} = map) when not is_map_key(map, "hashes"),
     do: Map.put_new(map, "name", "a")

@@ -18,6 +18,7 @@ defmodule Stix.V21.Property do
           | :integer
           | :non_negative_integer
           | :second_timestamp
+          | :property_name
           | :json_value
           | :selector
           | :relationship_type
@@ -27,6 +28,7 @@ defmodule Stix.V21.Property do
           | :domain_name
           | :email_address
           | {:const, String.t()}
+          | {:one_of, [String.t(), ...]}
           | {:integer, Range.t()}
           | {:open_vocab, String.t()}
           | {:identifier, {:only | :except, [String.t()]}}
@@ -196,6 +198,8 @@ defmodule Stix.V21.Property do
   defp valid?(:string, value), do: is_binary(value) and String.valid?(value)
   defp valid?(:boolean, value), do: is_boolean(value)
   defp valid?(:float, value), do: is_number(value)
+  defp valid?({:one_of, values}, value), do: value in values
+  defp valid?(:property_name, value), do: is_binary(value) and name?(value)
 
   defp valid?(:json_value, value),
     do: is_number(value) or value in [nil, true, false, []] or valid?(:string, value)

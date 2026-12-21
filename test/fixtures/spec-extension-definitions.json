@@ -1,0 +1,131 @@
+[
+  {
+    "id": "extension-definition--9c59fd79-4215-4ba2-920d-3e4f320e1e62",
+    "type": "extension-definition",
+    "spec_version": "2.1",
+    "name": "New SDO 1",
+    "description": "This schema creates a new object type called my-favorite-sdo-1",
+    "created": "2014-02-20T09:16:08.989000Z",
+    "modified": "2014-02-20T09:16:08.989000Z",
+    "created_by_ref": "identity--11b76a96-5d2b-45e0-8a5a-f6994f370731",
+    "schema": "https://www.example.com/schema-my-favorite-sdo-1/v1/",
+    "version": "1.2.1",
+    "extension_types": [
+      "new-sdo"
+    ]
+  },
+  {
+    "id": "extension-definition--d83fce45-ef58-4c6c-a3f4-1fbc32e98c6e",
+    "type": "extension-definition",
+    "spec_version": "2.1",
+    "name": "Extension Foo 1",
+    "description": "This schema adds two properties to a STIX object",
+    "created": "2014-02-20T09:16:08.989000Z",
+    "modified": "2014-02-20T09:16:08.989000Z",
+    "created_by_ref": "identity--11b76a96-5d2b-45e0-8a5a-f6994f370731",
+    "schema": "https://www.example.com/schema-foo-1/v1/",
+    "version": "1.2.1",
+    "extension_types": [
+      "property-extension"
+    ]
+  },
+  {
+    "id": "extension-definition--71736db5-10db-43d3-b0e3-65cf81601fe1",
+    "type": "extension-definition",
+    "spec_version": "2.1",
+    "name": "Extension Foo 1a",
+    "description": "This schema adds two properties to a STIX object at the toplevel",
+    "created": "2014-02-20T09:16:08.989000Z",
+    "modified": "2014-02-20T09:16:08.989000Z",
+    "created_by_ref": "identity--11b76a96-5d2b-45e0-8a5a-f6994f370731",
+    "schema": "https://www.example.com/schema-foo-1a/v1/",
+    "version": "1.2.1",
+    "extension_types": [
+      "toplevel-property-extension"
+    ],
+    "extension_properties": [
+      "toxicity",
+      "rank"
+    ]
+  },
+  {
+    "id": "extension-definition--c5333451-c08c-4c48-be5e-9ad4c947776a",
+    "type": "extension-definition",
+    "spec_version": "2.1",
+    "name": "Extension My Favorite SDO and Sub-Comp",
+    "description": "This schema adds a new object my-favorite-sdo and some sub-component to existing objects",
+    "created": "2014-02-20T09:16:08.989000Z",
+    "modified": "2014-02-20T09:16:08.989000Z",
+    "created_by_ref": "identity--c1694394-c150-4f80-a69a-59ca5e850df4",
+    "schema": "https://www.example.com/schema-newobj-subcomp/v1/schema.json",
+    "version": "1.2.1",
+    "extension_types": [
+      "new-sdo",
+      "new-sco",
+      "property-extension"
+    ]
+  },
+  {
+    "id": "extension-definition--04b2d3ef-d061-4912-ab77-6bbe807a5bd5",
+    "type": "extension-definition",
+    "spec_version": "2.1",
+    "created": "2014-02-20T09:16:08.989000Z",
+    "modified": "2014-02-20T09:16:08.989000Z",
+    "created_by_ref": "identity--11b76a96-5d2b-45e0-8a5a-f6994f370731",
+    "name": "New SDO 2",
+    "description": "This schema creates a new object type called my-favorite-sdo-2",
+    "schema": "https://www.example.com/schema-my-favorite-sdo-2/v1/",
+    "version": "1.2.1",
+    "object_marking_refs": [
+      "marking-definition--34098fce-860f-48ae-8e50-ebd3cc5e41da"
+    ],
+    "extension_types": [
+      "new-sdo"
+    ]
+  },
+  {
+    "id": "extension-definition--a19a6f0a-93dc-4f34-ac9f-83a0141261de",
+    "type": "extension-definition",
+    "spec_version": "2.1",
+    "name": "Extension Foo 2",
+    "description": "This schema adds a property to the sighting object",
+    "created": "2014-02-20T09:16:08.989000Z",
+    "modified": "2014-02-20T09:16:08.989000Z",
+    "created_by_ref": "identity--11b76a96-5d2b-45e0-8a5a-f6994f370731",
+    "schema": "https://www.example.com/schema-foo-2/v1/",
+    "version": "1.2.1",
+    "extension_types": [
+      "property-extension"
+    ]
+  },
+  {
+    "id": "extension-definition--9ef47f81-1443-4632-8497-8b2878f8ac21",
+    "type": "extension-definition",
+    "spec_version": "2.1",
+    "name": "Extension Foo 3",
+    "description": "This schema adds properties to the marking definition object",
+    "created": "2014-02-20T09:16:08.989000Z",
+    "modified": "2014-02-20T09:16:08.989000Z",
+    "created_by_ref": "identity--11b76a96-5d2b-45e0-8a5a-f6994f370731",
+    "schema": "https://www.example.com/schema-markingfoo-1/v1/",
+    "version": "1.2.1",
+    "extension_types": [
+      "property-extension"
+    ]
+  },
+  {
+    "id": "extension-definition--b63766f9-b39e-4a4f-9396-e5e753722df0",
+    "type": "extension-definition",
+    "spec_version": "2.1",
+    "name": "Extension Foo 4",
+    "description": "This schema adds translation engines to the language content object",
+    "created": "2014-02-20T09:16:08.989000Z",
+    "modified": "2014-02-20T09:16:08.989000Z",
+    "created_by_ref": "identity--11b76a96-5d2b-45e0-8a5a-f6994f370731",
+    "schema": "https://www.example.com/schema-langfoo-1/v1/",
+    "version": "1.2.1",
+    "extension_types": [
+      "property-extension"
+    ]
+  }
+]

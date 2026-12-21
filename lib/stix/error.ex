@@ -75,6 +75,7 @@ defmodule Stix.Error do
           | {:expected, expected()}
           | {:any_of, [String.t()]}
           | {:only_one_of, [String.t()]}
+          | {:only_with, property :: String.t(), value :: String.t()}
           | {:not_before, String.t()}
           | {:after, String.t()}
           | {:duplicate_key, String.t()}
@@ -129,6 +130,10 @@ defmodule Stix.Error do
   defp describe({:expected, expected}), do: "expected #{expectation(expected)}"
   defp describe({:any_of, names}), do: "needs at least one of #{Enum.join(names, ", ")}"
   defp describe({:only_one_of, names}), do: "needs exactly one of #{Enum.join(names, ", ")}"
+
+  defp describe({:only_with, property, value}),
+    do: "is only allowed when #{property} has #{value}"
+
   defp describe({:not_before, name}), do: "must not be earlier than #{name}"
   defp describe({:after, name}), do: "must be later than #{name}"
   defp describe({:duplicate_key, key}), do: "the key #{inspect(key)} is repeated in a JSON object"

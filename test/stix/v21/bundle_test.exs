@@ -190,7 +190,9 @@ defmodule Stix.V21.BundleTest do
           do: type
 
     objects = for {type, _module, _specific} <- objects() ++ observables(), do: type
-    assert Enum.sort(types) == Enum.sort(["bundle", "marking-definition" | objects])
+
+    assert Enum.sort(types) ==
+             Enum.sort(["bundle", "extension-definition", "marking-definition" | objects])
 
     for type <- types do
       json = %{"type" => type, "id" => "#{type}--#{@uuid}"}
