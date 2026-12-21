@@ -81,8 +81,15 @@ defmodule Stix.V21.Versions do
   defp id(%_{id: id}) when is_binary(id), do: id
   defp id(other), do: raise(ArgumentError, "expected STIX Objects, got: #{inspect(other)}")
 
-  # `modified` as an instant, or nil for objects without versions.
-  defp modified(object), do: instant(property(object, :modified))
+  # `modified` as an instant, or nil for objects without versions. A `modified`
+  # that is not a timestamp, which only objects of types that are not modelled
+  # can have, counts as none: as text it would rank above every instant.
+  defp modified(object) do
+    case instant(property(object, :modified)) do
+      {_seconds, _fraction} = instant -> instant
+      _other -> nil
+    end
+  end
 
   defp revoked?(object), do: property(object, :revoked) == true
 

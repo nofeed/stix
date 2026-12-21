@@ -232,6 +232,24 @@ defmodule Stix.VersionsTest do
 
       assert length(Stix.merge_versions([identity], [same])) == 1
     end
+
+    test "a modified that is not a timestamp ranks below every version" do
+      json = fn modified ->
+        JSON.encode!(%{
+          "type" => "x-thing",
+          "spec_version" => "2.1",
+          "id" => "x-thing--11111111-1111-4111-8111-111111111111",
+          "created" => "2016-01-01T00:00:00.000Z",
+          "modified" => modified
+        })
+      end
+
+      {:ok, valid} = Stix.decode(json.("2020-01-01T00:00:00.000Z"))
+      {:ok, garbled} = Stix.decode(json.("garbage"))
+
+      assert Stix.latest_version([garbled, valid]) == {:ok, valid}
+      assert Stix.latest_version([valid, garbled]) == {:ok, valid}
+    end
   end
 
   test "bundles are not STIX Objects" do
