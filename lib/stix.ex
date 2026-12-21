@@ -156,4 +156,97 @@ defmodule Stix do
   @doc "Like `compare_versions/2`, but raises `Stix.Error`."
   @spec compare_versions!(Versioned.t(), Versioned.t()) :: :lt | :eq | :gt
   def compare_versions!(object, other), do: object |> compare_versions(other) |> Error.unwrap!()
+
+  @doc """
+  Returns the current version of an object, from a list of its versions.
+
+  The current version is the one with the latest `modified`, compared as an
+  instant. A revoked version is current over any version that is not revoked,
+  whatever their `modified`, because revocation is permanent. Of versions with
+  the same `modified` and different content, the one whose canonical JSON
+  (RFC 8785) sorts last is current, whatever the order of the list. Objects
+  without versions, such as cyber-observables and marking definitions, are
+  ranked by their canonical JSON alone. `version_conflicts/1` lists such
+  versions.
+
+  The list must not be empty, and every version must have the same `id`.
+  Bundles raise `ArgumentError`.
+
+      iex> identity = Stix.V21.Identity.new!(name: "ACME")
+      iex> renamed = Stix.new_version!(identity, name: "ACME, Inc.")
+      iex> revoked = Stix.revoke!(renamed)
+      iex> Stix.latest_version([renamed, identity]) == {:ok, renamed}
+      true
+      iex> Stix.latest_version([revoked, renamed, identity]) == {:ok, revoked}
+      true
+      iex> {:error, error} = Stix.latest_version([])
+      iex> error.reason
+      :empty
+  """
+  @spec latest_version([object()]) :: {:ok, object()} | {:error, Error.t()}
+  defdelegate latest_version(versions), to: V21.Versions
+
+  @doc """
+  Returns the current version of each object in a list, ordered by `id`.
+
+  Each is chosen as by `latest_version/1`, whatever the order of the list.
+
+      iex> identity = Stix.V21.Identity.new!(name: "ACME")
+      iex> renamed = Stix.new_version!(identity, name: "ACME, Inc.")
+      iex> address = Stix.V21.IPv4Addr.new!(value: "198.51.100.3")
+      iex> Stix.latest_versions([address, renamed, identity, address]) == [renamed, address]
+      true
+  """
+  @spec latest_versions([object()]) :: [object()]
+  defdelegate latest_versions(objects), to: V21.Versions
+
+  @doc """
+  Merges two lists of versions of any objects into one, ordered by `id` and
+  `modified`.
+
+  Each version is kept once. Of versions with the same `id` and `modified`,
+  and of objects without versions with the same `id`, the one that
+  `latest_version/1` would choose is kept. The result does not depend on the
+  order of either list, or of the arguments, and merging it again with either
+  list changes nothing.
+
+      iex> identity = Stix.V21.Identity.new!(name: "ACME")
+      iex> renamed = Stix.new_version!(identity, name: "ACME, Inc.")
+      iex> Stix.merge_versions([renamed, identity], [identity]) == [identity, renamed]
+      true
+  """
+  @spec merge_versions([object()], [object()]) :: [object()]
+  defdelegate merge_versions(objects, others), to: V21.Versions
+
+  @doc """
+  Lists what makes the versions in a list inconsistent, as pairs of an `id`
+  and an error. The functions above accept such versions, and this tells which
+  they are:
+
+    * `:immutable` at `created` or `created_by_ref`, if versions of one object
+      differ in it, which section 3.6 forbids.
+
+    * `:revoked` at `revoked`, if a version that is not revoked is later than
+      a revoked one. It came after the revocation, or was received in the wrong
+      order, and `latest_version/1` does not choose it.
+
+    * `:conflicting_content` at `modified`, if versions with the same
+      `modified` differ; at `id`, if objects without versions with the same
+      `id` differ.
+
+      iex> identity = Stix.V21.Identity.new!(name: "ACME")
+      iex> revoked = Stix.revoke!(identity)
+      iex> later =
+      ...>   Stix.V21.Identity.new!(
+      ...>     id: identity.id,
+      ...>     created: identity.created,
+      ...>     modified: "2999-01-01T00:00:00.000Z",
+      ...>     name: "ACME"
+      ...>   )
+      iex> [{id, error}] = Stix.version_conflicts([identity, revoked, later])
+      iex> {id == identity.id, error.reason, error.path}
+      {true, :revoked, ["revoked"]}
+  """
+  @spec version_conflicts([object()]) :: [{String.t(), Error.t()}]
+  defdelegate version_conflicts(objects), to: V21.Versions
 end
