@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-21
+
+### Changed
+
+- The published TLP 2.0 extension definition is fixed, as TLP markings are. An
+  `extension-definition` with its id must be the published one, also when decoding (custom
+  properties may be added), and the built-in definition wins over any other with that id, in a
+  bundle or in the option `:extension_definitions`.
+- `Stix.V21.decode/1` uses the custom types in the application environment for a single object
+  too, and checks extensions against the published TLP 2.0 definition. An object of a configured
+  custom type now decodes to its struct instead of `Stix.V21.Unsupported`.
+
+### Added
+
+- `Stix.V21.decode/2`, with the options `:types` and `:extension_definitions` of
+  `Stix.decode/2`, to decode objects one by one.
+
+### Fixed
+
+- Checking the names with a suffix in custom properties took time and memory that grew with the
+  square of their depth: building and `Stix.V21.Vocabulary.non_suggested/1` stalled, or ran out of
+  memory, on an object nested 20,000 levels deep. They now take linear time.
+- `non_suggested/1` no longer converts every object to a map to check `_enc` names.
+
 ## [0.4.0] - 2026-12-21
 
 ### Breaking
@@ -147,7 +171,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/nofeed/stix/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/nofeed/stix/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/nofeed/stix/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/nofeed/stix/compare/v0.2.1...v0.3.0

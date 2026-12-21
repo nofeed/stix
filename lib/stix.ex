@@ -66,24 +66,11 @@ defmodule Stix do
     checked = V21.Bundle.options!(opts, V21.Bundle.decode_options())
 
     with {:ok, value} <- parse(json) do
-      case {checked[:mode], value} do
-        # A bundle's own extension definitions must not win over those given.
-        {:strict, %{"type" => "bundle"}} ->
-          V21.Bundle.decode(value, opts)
-
-        {:strict, value} ->
-          decode_object(value, checked)
-
-        {:partial, value} ->
-          V21.Bundle.decode(value, opts)
+      case checked[:mode] do
+        :strict -> V21.decode(value, Keyword.delete(opts, :mode))
+        :partial -> V21.Bundle.decode(value, opts)
       end
     end
-  end
-
-  defp decode_object(value, checked) do
-    with {:ok, value} <- V21.CustomObject.decode_custom(value, checked[:types]),
-         {:ok, object} <- V21.decode(value),
-         do: V21.Bundle.check_extensions(object, checked[:extension_definitions])
   end
 
   defp parse(json) do

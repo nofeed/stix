@@ -17,14 +17,13 @@ defmodule Stix.V21.CustomObject do
   the types that STIX defines.
 
   Decoding uses a custom type when its module is in the option `:types` of
-  `Stix.decode/2` and `Stix.V21.Bundle.decode/2`, or else in the application
-  environment:
+  `Stix.decode/2`, `Stix.V21.decode/2` and `Stix.V21.Bundle.decode/2`, or else
+  in the application environment:
 
       config :stix, custom_types: [MyApp.Favorite]
 
   The option replaces the list in the environment. Objects of other types that
-  STIX does not model stay `Stix.V21.Unsupported`. `Stix.V21.decode/1` uses
-  the environment only for the objects of a bundle.
+  STIX does not model stay `Stix.V21.Unsupported`.
   """
 
   alias Stix.Error

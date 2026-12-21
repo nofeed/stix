@@ -79,9 +79,17 @@ defmodule Stix.V21.CustomObjectTest do
     assert {:ok, %Unsupported{}} = Stix.decode(text, types: [])
     assert {:ok, %Bundle{objects: [%Favorite{}]}} = Bundle.decode(bundle([@favorite]))
 
-    # V21.decode/1 uses the environment only for the objects of a bundle.
-    assert {:ok, %Unsupported{}} = V21.decode(@favorite)
+    # Decoding objects one by one uses it too.
+    assert {:ok, %Favorite{}} = V21.decode(@favorite)
+    assert {:ok, %Unsupported{}} = V21.decode(@favorite, types: [])
     assert {:ok, %Bundle{objects: [%Favorite{}]}} = V21.decode(bundle([@favorite]))
+
+    # The option replaces it also for the objects of a bundle.
+    assert {:ok, %Bundle{objects: [%Unsupported{}]}} =
+             V21.decode(bundle([@favorite]), types: [])
+
+    assert {:ok, %Bundle{objects: [%Unsupported{}]}} =
+             Bundle.decode(bundle([@favorite]), types: [])
   end
 
   test "the option is checked" do

@@ -80,30 +80,67 @@ defmodule Stix.V21 do
   def modelled?(type), do: is_map_key(@modules, type)
 
   @doc """
-  Validates decoded JSON into the struct for its type.
+  Validates decoded JSON into the struct for its type, with the default options
+  of `decode/2`.
 
-  Types that are not modelled yet become `Stix.V21.Unsupported`. An object of a
-  custom type does too, but the objects of a bundle get the custom types in the
-  application environment, as with `Stix.V21.Bundle.decode/1` (see
-  `Stix.V21.CustomObject`). Also takes a struct, to validate it again after
-  updating it directly.
+  Types that are not modelled yet become `Stix.V21.Unsupported`, unless they are
+  custom types in the application environment (see `Stix.V21.CustomObject`).
+  Also takes a struct, to validate it again after updating it directly.
 
       iex> {:error, error} = Stix.V21.decode(%{"id" => "identity--1"})
       iex> {error.reason, error.path}
       {:required, ["type"]}
   """
   @spec decode(term()) :: {:ok, t()} | {:error, Error.t()}
-  def decode(%module{} = struct) do
+  def decode(value), do: decode(value, [])
+
+  @doc """
+  Validates decoded JSON into the struct for its type, with these options:
+
+    * `:extension_definitions`, a list of `Stix.V21.ExtensionDefinition`. The
+      extensions whose definition is known must have an `extension_type` that it
+      lists. The published TLP 2.0 extension is always known. Nothing is fetched.
+
+    * `:types`, a list of modules of custom types; see `Stix.V21.CustomObject`.
+      The default is the list in the application environment.
+
+  A bundle is decoded as `Stix.V21.Bundle.decode/2` does. Options that are not a
+  keyword list, and any other option, raise `ArgumentError`.
+  """
+  @spec decode(term(), extension_definitions: [ExtensionDefinition.t()], types: [module()]) ::
+          {:ok, t()} | {:error, Error.t()}
+  def decode(value, opts) do
+    checked = Bundle.options!(opts, Keyword.delete(Bundle.decode_options(), :mode))
+
+    case value do
+      %{"type" => "bundle"} ->
+        Bundle.decode(value, opts)
+
+      value when is_struct(value, Bundle) ->
+        Bundle.decode(value, opts)
+
+      value ->
+        with {:ok, value} <- CustomObject.decode_custom(value, checked[:types]),
+             {:ok, object} <- decode_object(value),
+             do: Bundle.check_extensions(object, checked[:extension_definitions])
+    end
+  end
+
+  @doc false
+  # Only the types that STIX defines, without checking extensions: for the
+  # objects of a bundle, whose options apply to all of them.
+  @spec decode_object(term()) :: {:ok, t()} | {:error, Error.t()}
+  def decode_object(%module{} = struct) do
     if CustomObject.custom?(module),
       do: module.decode(struct),
-      else: with({:ok, map} <- Schema.checked_map(struct), do: decode(map))
+      else: with({:ok, map} <- Schema.checked_map(struct), do: decode_object(map))
   end
 
   for {type, module} <- @modules do
-    def decode(%{"type" => unquote(type)} = map), do: unquote(module).decode(map)
+    def decode_object(%{"type" => unquote(type)} = map), do: unquote(module).decode(map)
   end
 
-  def decode(value), do: Unsupported.from_map(value)
+  def decode_object(value), do: Unsupported.from_map(value)
 
   @doc "Like `decode/1`, but raises `Stix.Error`."
   @spec decode!(term()) :: t()

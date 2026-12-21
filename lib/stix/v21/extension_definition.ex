@@ -38,12 +38,12 @@ defmodule Stix.V21.ExtensionDefinition do
   @doc false
   # The definitions among `objects`, and those given, by id. Given ones win, and
   # then the latest version (section 3.6). The published TLP 2.0 extension is
-  # always known.
+  # always known, and wins over any other.
   @spec definitions([term()], [t()]) :: %{String.t() => t()}
   def definitions(objects, given) do
     published = [MarkingDefinition.tlp_extension_definition()]
 
-    for definition <- published ++ by_version(objects) ++ by_version(given),
+    for definition <- by_version(objects) ++ by_version(given) ++ published,
         into: %{},
         do: {definition.id, definition}
   end
@@ -85,7 +85,18 @@ defmodule Stix.V21.ExtensionDefinition do
   end
 
   @impl true
-  def validate(%__MODULE__{extension_properties: [_ | _], extension_types: types}) do
+  def validate(%__MODULE__{} = definition) do
+    with :ok <- check_published(definition, MarkingDefinition.tlp_extension_definition()),
+         do: check_extension_properties(definition)
+  end
+
+  # The published TLP 2.0 extension cannot be redefined, as TLP markings cannot.
+  defp check_published(%{id: id} = definition, %{id: id} = published),
+    do: MarkingDefinition.check_published(definition, published, [])
+
+  defp check_published(_definition, _published), do: :ok
+
+  defp check_extension_properties(%{extension_properties: [_ | _], extension_types: types}) do
     if "toplevel-property-extension" in types,
       do: :ok,
       else:
@@ -95,5 +106,5 @@ defmodule Stix.V21.ExtensionDefinition do
         )
   end
 
-  def validate(%__MODULE__{}), do: :ok
+  defp check_extension_properties(_definition), do: :ok
 end
