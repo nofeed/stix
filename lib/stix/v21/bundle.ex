@@ -63,14 +63,20 @@ defmodule Stix.V21.Bundle do
   defp decode_custom(value, _by_type), do: {:ok, value}
 
   @doc """
-  Decodes a bundle, with the option `:mode`.
+  Decodes a bundle, with these options.
 
-    * `:strict`, the default, is the same as `decode/1`.
+    * `:mode`: `:strict`, the default, returns the first error. `:partial`
+      leaves out the invalid objects. It returns each of those with its index in
+      `objects` and its error. If none is valid, `objects` is `nil`. A bundle
+      that is invalid for another reason is still an error.
 
-    * `:partial` leaves out the invalid objects. It returns each of those with
-      its index in `objects` and the error that `decode/1` would give for it. If
-      none is valid, `objects` is `nil`. A bundle that is invalid for another
-      reason is still an error.
+    * `:extension_definitions`, a list of `Stix.V21.ExtensionDefinition`. The
+      extensions of the objects whose definition is known must have an
+      `extension_type` that it lists. The definitions among the objects of the
+      bundle are known too, and those given win over them. Nothing is fetched.
+
+    * `:types`, a list of modules of custom types; see `Stix.V21.CustomObject`.
+      The default is the list in the application environment.
 
   Options that are not a keyword list, and any other option or mode, raise
   `ArgumentError`.

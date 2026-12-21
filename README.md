@@ -6,9 +6,11 @@ intelligence.
 
 It covers attack patterns, campaigns, identities, indicators, intrusion sets, malware, reports,
 threat actors, tools, vulnerabilities, relationships, sightings, marking definitions (with TLP 1.0
-and 2.0) and bundles, and as cyber-observables IPv4 and IPv6 addresses, domain names, URLs, files
-and email addresses. It also parses simple patterns. Other object types are read and written without loss, but their content is
-not validated, except for granular markings.
+and 2.0), extension definitions and bundles, and as cyber-observables IPv4 and IPv6 addresses,
+domain names, URLs, and files with their predefined extensions, and email addresses. It also parses
+simple patterns. Custom object types can have structs of their own (`Stix.V21.CustomObject`).
+Other object types are read and written without loss, but their content is not validated, except
+for granular markings.
 
 Requires Elixir 1.20 or later. It has no runtime dependencies.
 
@@ -19,7 +21,7 @@ Add `stix` to the dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:stix, "~> 0.3.0"}
+    {:stix, "~> 0.4.0"}
   ]
 end
 ```
@@ -132,6 +134,20 @@ Types that are not modelled yet are `Stix.V21.Unsupported` structs. Only their `
 `granular_markings` are validated. When a later 0.x version
 models one, its objects get their own struct, so code that matches on `Unsupported` has to change.
 
+### Upgrading to 0.4
+
+`extension-definition` objects have their own struct, `Stix.V21.ExtensionDefinition`. The
+predefined extensions of files are structs too, and are checked when decoding:
+
+```elixir
+file.extensions["pdf-ext"]["version"]  # 0.3
+file.extensions["pdf-ext"].version     # 0.4
+```
+
+An extension under an `extension-definition--` key needs an `extension_type`, also when decoding.
+Building checks custom properties named `*_ref`, `*_refs`, `*_hex`, `*_bin` and `*_enc`, and the
+patterns of indicators whose `pattern_type` is `stix`.
+
 ### Upgrading to 0.3
 
 Objects of the types `domain-name`, `email-addr`, `file`, `ipv4-addr`, `ipv6-addr` and `url` were
@@ -147,8 +163,6 @@ Invalid ones are now errors. Use the `:partial` mode to leave them out of a bund
 
 ## Roadmap
 
-- **0.4**: extension definitions and validation of custom properties against them, custom object
-  types as structs, and checking an indicator's pattern when building it.
 - **0.5**: the remaining domain objects, and language content.
 - **0.6**: the remaining cyber-observables and their extensions.
 - **0.7**: the whole pattern grammar, with semantic checks.
