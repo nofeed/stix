@@ -18,8 +18,7 @@ defmodule Stix.V21.ExtensionDefinition do
   """
 
   alias Stix.Error
-
-  @extension_types ~w(new-sdo new-sco new-sro property-extension toplevel-property-extension)
+  alias Stix.V21.ObjectTypes
 
   use Stix.V21.Object,
     type: "extension-definition",
@@ -29,7 +28,7 @@ defmodule Stix.V21.ExtensionDefinition do
       name: :string,
       schema: :string,
       version: :string,
-      extension_types: {:list, {:one_of, @extension_types}}
+      extension_types: {:list, {:one_of, ObjectTypes.extension_types()}}
     ],
     optional: [
       description: :string,
@@ -37,9 +36,48 @@ defmodule Stix.V21.ExtensionDefinition do
     ]
 
   @doc false
-  # The values of `extension_types`, and of `extension_type` in an extension.
-  @spec extension_types() :: [String.t(), ...]
-  def extension_types, do: @extension_types
+  # The definitions among `objects`, and those given, by id. Given ones win. The
+  # published TLP 2.0 extension is always known.
+  @spec definitions([term()], [t()]) :: %{String.t() => t()}
+  def definitions(objects, given) do
+    published = [Stix.V21.MarkingDefinition.tlp_extension_definition()]
+
+    for %__MODULE__{} = definition <- published ++ objects ++ given,
+        into: %{},
+        do: {definition.id, definition}
+  end
+
+  @doc false
+  # The keys of an object's extensions that have a definition, and their values.
+  @spec defined_extensions(struct()) :: %{String.t() => term()}
+  def defined_extensions(object) do
+    extensions =
+      case object do
+        %Stix.V21.Unsupported{custom: custom} -> Map.get(custom, "extensions")
+        %{extensions: extensions} -> extensions
+        _object -> nil
+      end
+
+    if is_map(extensions),
+      do:
+        Map.filter(extensions, fn {key, _} ->
+          String.starts_with?(key, "extension-definition--")
+        end),
+      else: %{}
+  end
+
+  @doc false
+  # The `extension_type` of each extension must be one of its definition's.
+  @spec check_usage(struct(), %{String.t() => t()}) :: :ok | {:error, Error.t()}
+  def check_usage(object, definitions) do
+    invalid =
+      for {key, %{"extension_type" => type}} <- Enum.sort(defined_extensions(object)),
+          %__MODULE__{extension_types: types} <- [definitions[key]],
+          type not in types,
+          do: Error.new({:expected, {:one_of, types}}, ["extensions", key, "extension_type"])
+
+    List.first(invalid, :ok)
+  end
 
   @impl true
   def validate(%__MODULE__{extension_properties: [_ | _], extension_types: types}) do

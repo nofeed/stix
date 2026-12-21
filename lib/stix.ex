@@ -57,9 +57,21 @@ defmodule Stix do
           | {:ok, V21.Bundle.t(), [{non_neg_integer(), Error.t()}]}
           | {:error, Error.t()}
   def decode(json, opts) when is_binary(json) do
-    case V21.Bundle.mode!(opts) do
-      :strict -> decode(json)
-      :partial -> with {:ok, value} <- parse(json), do: V21.Bundle.decode(value, opts)
+    opts = V21.Bundle.options!(opts, mode: :strict, extension_definitions: [])
+
+    with {:ok, value} <- parse(json) do
+      case {opts[:mode], value} do
+        # A bundle's own extension definitions must not win over those given.
+        {:strict, %{"type" => "bundle"}} ->
+          V21.Bundle.decode(value, opts)
+
+        {:strict, value} ->
+          with {:ok, object} <- V21.decode(value),
+               do: V21.Bundle.check_extensions(object, opts[:extension_definitions])
+
+        {:partial, value} ->
+          V21.Bundle.decode(value, opts)
+      end
     end
   end
 

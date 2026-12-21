@@ -116,7 +116,7 @@ defmodule Stix.V21.PropertyTest do
 
   test "extensions pass through unchanged under valid keys" do
     extensions = %{
-      "extension-definition--#{@uuid}" => %{"extension_type" => "anything", "Rank" => nil},
+      "extension-definition--#{@uuid}" => %{"extension_type" => "new-sdo", "Rank" => nil},
       "x-acme-ext" => 5
     }
 

@@ -64,7 +64,11 @@ defmodule Stix.V21.FileExtensionsTest do
   end
 
   test "other extensions stay as they are" do
-    others = %{"x-acme-ext" => %{"a" => 1}, "extension-definition--#{uuid()}" => %{"b" => []}}
+    others = %{
+      "x-acme-ext" => %{"a" => 1},
+      "extension-definition--#{uuid()}" => %{"extension_type" => "property-extension"}
+    }
+
     assert {:ok, %StixFile{extensions: ^others}} = V21.decode(file(others))
   end
 

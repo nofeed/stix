@@ -139,12 +139,18 @@ defmodule Stix.V21.MarkingDefinitionTest do
 
       json = round_trip(MarkingDefinition.tlp("2.0", "red"))
 
-      for extension <- [%{"tlp_2_0" => "white"}, %{}, "red"] do
+      for extension <- [%{"tlp_2_0" => "white"}, %{}] do
+        extension = Map.put(extension, "extension_type", "property-extension")
+
         assert {:error, %Error{path: ["extensions", @tlp_2, "tlp_2_0"]}} =
                  V21.decode(Map.put(json, "extensions", %{@tlp_2 => extension}))
       end
 
-      assert {:error, %Error{path: ["extensions", @tlp_2, "tlp_2_0"]}} =
+      # Extensions with a definition are objects with an extension_type.
+      assert {:error, %Error{path: ["extensions", @tlp_2]}} =
+               V21.decode(Map.put(json, "extensions", %{@tlp_2 => "red"}))
+
+      assert {:error, %Error{path: ["extensions", @tlp_2]}} =
                MarkingDefinition.new(extensions: %{@tlp_2 => ~D[2020-01-01]})
     end
 

@@ -7,6 +7,7 @@ defmodule Stix.V21.Vocabulary do
   """
 
   alias Stix.{Error, Timestamp}
+  alias Stix.V21.{Bundle, ExtensionDefinition}
 
   @doc """
   Returns the suggested values of a vocabulary. Raises if there is none by that name.
@@ -178,12 +179,23 @@ defmodule Stix.V21.Vocabulary do
     * The `id` of a cyber-observable if it is a UUIDv5 other than the one that
       its content gives, as in `{["id"], "url--..."}`.
 
+    * Extensions whose definition is not known, as in
+      `{["extensions", "extension-definition--..."], "extension-definition--..."}`.
+      The definitions known are those given in the option `:extension_definitions`,
+      and those among the objects of a bundle. Nothing is fetched.
+
       iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME", sectors: ["energy", "space"])
       iex> Stix.V21.Vocabulary.non_suggested(identity)
       [{["sectors", 1], "space"}]
   """
-  @spec non_suggested(Stix.V21.t()) :: [{Error.path(), String.t()}]
-  def non_suggested(%module{} = struct) do
+  @spec non_suggested(Stix.V21.t(), extension_definitions: [Stix.V21.ExtensionDefinition.t()]) ::
+          [{Error.path(), String.t()}]
+  def non_suggested(value, opts \\ []) do
+    opts = Bundle.options!(opts, extension_definitions: [])
+    terms(value, Bundle.definitions(value, opts[:extension_definitions]))
+  end
+
+  defp terms(%module{} = struct, definitions) do
     reserved =
       for name <- module.__reserved__(),
           is_map_key(struct.custom, name),
@@ -193,33 +205,40 @@ defmodule Stix.V21.Vocabulary do
       for {name, _presence, type, key} <- module.__properties__(),
           value = Map.fetch!(struct, name),
           not is_nil(value),
-          {path, term} <- walk(type, value),
+          {path, term} <- walk(type, value, definitions),
           do: {[key | path], term}
 
-    terms ++ module.deviations(struct) ++ reserved
+    undefined =
+      for key <- struct |> ExtensionDefinition.defined_extensions() |> Map.keys() |> Enum.sort(),
+          not is_map_key(definitions, key),
+          do: {["extensions", key], key}
+
+    terms ++ module.deviations(struct) ++ reserved ++ undefined
   end
 
-  defp walk({:open_vocab, name}, term), do: if(term in values(name), do: [], else: [{[], term}])
-  defp walk({:struct, _module}, struct), do: non_suggested(struct)
+  defp walk({:open_vocab, name}, term, _definitions),
+    do: if(term in values(name), do: [], else: [{[], term}])
 
-  defp walk(:millisecond_timestamp, timestamp),
+  defp walk({:struct, _module}, struct, definitions), do: terms(struct, definitions)
+
+  defp walk(:millisecond_timestamp, timestamp, _definitions),
     do: if(Timestamp.milliseconds?(timestamp), do: [], else: [{[], to_string(timestamp)}])
 
-  defp walk({:extensions, known}, extensions) do
+  defp walk({:extensions, known}, extensions, definitions) do
     for {key, _module} <- known,
         is_map_key(extensions, key),
-        {path, term} <- non_suggested(extensions[key]),
+        {path, term} <- terms(extensions[key], definitions),
         do: {[key | path], term}
   end
 
-  defp walk(:hashes, hashes),
+  defp walk(:hashes, hashes, _definitions),
     do: for(name <- Map.keys(hashes) -- values("hash-algorithm-ov"), do: {[name], name})
 
-  defp walk({:list, type}, values) do
+  defp walk({:list, type}, values, definitions) do
     for {value, index} <- Enum.with_index(values),
-        {path, term} <- walk(type, value),
+        {path, term} <- walk(type, value, definitions),
         do: {[index | path], term}
   end
 
-  defp walk(_type, _value), do: []
+  defp walk(_type, _value, _definitions), do: []
 end

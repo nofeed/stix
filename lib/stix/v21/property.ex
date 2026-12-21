@@ -3,7 +3,7 @@ defmodule Stix.V21.Property do
   # The STIX data types (section 2): how each is validated and typed.
 
   alias Stix.{Error, Identifier, Timestamp}
-  alias Stix.V21.Address
+  alias Stix.V21.{Address, ObjectTypes}
 
   @type type ::
           :string
@@ -284,8 +284,10 @@ defmodule Stix.V21.Property do
     end
   end
 
+  # Extensions with a definition say which kind they are (section 3.2).
   defp entry(:extensions, {"extension-definition--" <> _ = key, value}) do
     with {:ok, _key} <- cast({:identifier, {:only, ["extension-definition"]}}, key),
+         :ok <- check_extension_type(value),
          do: {:ok, value}
   end
 
@@ -299,6 +301,23 @@ defmodule Stix.V21.Property do
 
   defp entry(:object, {_key, value}), do: {:ok, value}
   defp entry({:dictionary, type}, {_key, value}), do: cast(type, value)
+
+  defp check_extension_type(extension) do
+    cond do
+      not string_keys?(extension) ->
+        Error.new({:expected, :map_with_string_keys})
+
+      not is_map_key(extension, "extension_type") ->
+        Error.new(:required, ["extension_type"])
+
+      true ->
+        type = {:one_of, ObjectTypes.extension_types()}
+
+        with {:ok, _} <-
+               collect([{"extension_type", extension["extension_type"]}], &cast(type, &1)),
+             do: :ok
+    end
+  end
 
   defp hash?("MD5", value), do: hex?(value, 32)
   defp hash?("SHA-1", value), do: hex?(value, 40)

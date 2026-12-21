@@ -8,6 +8,7 @@ defmodule Stix.V21.ExtensionDefinitionTest do
   alias Stix.V21
   alias Stix.V21.{ExtensionDefinition, Vocabulary}
 
+  @uuid "8e2e2d2b-17d4-4cbf-938f-98ee46b3cd3f"
   @examples "test/fixtures/spec-extension-definitions.json" |> File.read!() |> JSON.decode!()
   @json hd(@examples)
 
@@ -28,7 +29,8 @@ defmodule Stix.V21.ExtensionDefinitionTest do
   test "extension types come from the enumeration" do
     assert_error(
       Map.put(@json, "extension_types", ["new-sdo", "property_extension"]),
-      {:expected, {:one_of, ExtensionDefinition.extension_types()}},
+      {:expected,
+       {:one_of, ~w(new-sdo new-sco new-sro property-extension toplevel-property-extension)}},
       ["extension_types", 1]
     )
 
@@ -73,5 +75,115 @@ defmodule Stix.V21.ExtensionDefinitionTest do
                extension_types: ["new-sdo"],
                custom: %{"lang" => "en"}
              )
+  end
+
+  describe "using an extension" do
+    @property hd(
+                for json <- @examples, json["extension_types"] == ["property-extension"], do: json
+              )
+    @new_sdo hd(for json <- @examples, json["extension_types"] == ["new-sdo"], do: json)
+
+    defp identity(extensions) do
+      Map.put(Stix.Examples.minimal("identity"), "extensions", extensions)
+    end
+
+    defp bundle(objects) do
+      %{
+        "type" => "bundle",
+        "id" => "bundle--5d0092c5-5f74-4287-9642-33f4c354e56d",
+        "objects" => objects
+      }
+    end
+
+    test "needs an extension_type of the five kinds, known definition or not" do
+      key = @property["id"]
+
+      for {extension, reason, path} <- [
+            {%{"rank" => 1}, :required, [key, "extension_type"]},
+            {%{"extension_type" => "property_extension"},
+             {:expected,
+              {:one_of,
+               ~w(new-sdo new-sco new-sro property-extension toplevel-property-extension)}},
+             [key, "extension_type"]},
+            {%{"extension_type" => "new-sdo", 1 => 2}, {:expected, :map_with_string_keys}, [key]},
+            {"property-extension", {:expected, :map_with_string_keys}, [key]}
+          ] do
+        assert_error(identity(%{key => extension}), reason, ["extensions" | path])
+      end
+    end
+
+    test "has to be of a kind that the known definition lists" do
+      key = @property["id"]
+      json = identity(%{key => %{"extension_type" => "new-sdo"}})
+      definition = V21.decode!(@property)
+      reason = {:expected, {:one_of, ["property-extension"]}}
+      path = ["extensions", key, "extension_type"]
+
+      # Unknown definition: kept, and listed.
+      assert {:ok, identity} = Stix.decode(JSON.encode!(json))
+      assert Vocabulary.non_suggested(identity) == [{["extensions", key], key}]
+
+      assert {:error, %{reason: ^reason, path: ^path}} =
+               Stix.decode(JSON.encode!(json), extension_definitions: [definition])
+
+      assert {:error, %{reason: ^reason, path: ["objects", 1 | ^path]}} =
+               Stix.decode(JSON.encode!(bundle([@property, json])))
+
+      assert {:ok, bundle, [{1, %{reason: ^reason}}]} =
+               V21.Bundle.decode(bundle([@property, json, @new_sdo]), mode: :partial)
+
+      assert length(bundle.objects) == 2
+
+      assert Vocabulary.non_suggested(
+               V21.decode!(identity(%{key => %{"extension_type" => "property-extension"}})),
+               extension_definitions: [definition]
+             ) == []
+    end
+
+    test "a given definition wins over one in the bundle" do
+      key = @property["id"]
+      json = identity(%{key => %{"extension_type" => "new-sdo"}})
+      broader = V21.decode!(Map.put(@property, "extension_types", ["new-sdo"]))
+
+      assert {:ok, _bundle} =
+               V21.Bundle.decode(bundle([@property, json]), extension_definitions: [broader])
+
+      assert {:ok, _bundle} =
+               Stix.decode(JSON.encode!(bundle([@property, json])),
+                 extension_definitions: [broader]
+               )
+
+      assert {:error, _error} = V21.Bundle.decode(bundle([@property, json]))
+      assert {:error, _error} = V21.Bundle.new(objects: [@property, json])
+    end
+
+    test "custom types are checked too" do
+      object = %{
+        "type" => "my-favorite-sdo",
+        "id" => "my-favorite-sdo--#{@uuid}",
+        "spec_version" => "2.1",
+        "extensions" => %{@new_sdo["id"] => %{"extension_type" => "property-extension"}}
+      }
+
+      assert {:error, %{path: ["objects", 1, "extensions", _key, "extension_type"]}} =
+               Stix.decode(JSON.encode!(bundle([@new_sdo, object])))
+    end
+
+    test "the published TLP 2.0 extension is always known" do
+      marking = V21.MarkingDefinition.tlp("2.0", "amber")
+      assert Vocabulary.non_suggested(marking) == []
+    end
+
+    test "options are checked" do
+      for opts <- [[extension_definitions: [%{}]], [extension_definitions: nil], [mode: :partial]] do
+        assert_raise ArgumentError, fn ->
+          Vocabulary.non_suggested(V21.decode!(@property), opts)
+        end
+      end
+
+      assert_raise ArgumentError, ~r/:extension_definitions/, fn ->
+        Stix.decode("{}", extension_definitions: [@property])
+      end
+    end
   end
 end

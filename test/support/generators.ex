@@ -61,10 +61,16 @@ defmodule Stix.Generators do
     defined = map(constant("extension-definition"), &Stix.Identifier.generate/1)
     predefined = for {key, module} <- known, into: %{}, do: {key, extension(module)}
 
-    gen all others <-
-              map_of(one_of([custom, defined]), json_value(), min_length: 1, max_length: 3),
+    with_type =
+      map(
+        {member_of(Stix.V21.ObjectTypes.extension_types()), map_of(custom_name(), json_value())},
+        fn {type, properties} -> Map.put(properties, "extension_type", type) end
+      )
+
+    gen all others <- map_of(custom, json_value(), min_length: 1, max_length: 2),
+            defined <- map_of(defined, with_type, max_length: 2),
             predefined <- optional_map(predefined) do
-      Map.merge(others, predefined)
+      others |> Map.merge(defined) |> Map.merge(predefined)
     end
   end
 
