@@ -25,11 +25,11 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
-- Checking the names with a suffix in custom properties took time and memory that grew with the
-  square of their depth: building and `Stix.V21.Vocabulary.non_suggested/1` stalled, or ran out of
-  memory, on an object nested 20,000 levels deep. They now take linear time: building reports
-  the first, and `non_suggested/1` lists only the first in each custom property and each
-  extension.
+- Checking the names with a suffix in custom properties took time that grew with the square of
+  their depth: building and `Stix.V21.Vocabulary.non_suggested/1` took about 0.4 s each on an
+  object nested 5,000 levels deep, and a test at 100,000 levels did not finish in a minute. They
+  now take linear time: building reports the first, and `non_suggested/1` lists only the first in
+  each custom property and each extension.
 - `non_suggested/1` no longer converts every object to a map to check `_enc` names.
 
 ## [0.4.0] - 2026-12-21

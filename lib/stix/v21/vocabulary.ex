@@ -187,7 +187,8 @@ defmodule Stix.V21.Vocabulary do
     * Extensions whose definition is not known, as in
       `{["extensions", "extension-definition--..."], "extension-definition--..."}`.
       The definitions known are those given in the option `:extension_definitions`,
-      and those among the objects of a bundle. Nothing is fetched.
+      those among the objects of a bundle, and the published TLP 2.0 extension.
+      Nothing is fetched.
 
       iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME", sectors: ["energy", "space"])
       iex> Stix.V21.Vocabulary.non_suggested(identity)

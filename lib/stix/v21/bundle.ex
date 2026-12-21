@@ -69,7 +69,8 @@ defmodule Stix.V21.Bundle do
     * `:extension_definitions`, a list of `Stix.V21.ExtensionDefinition`. The
       extensions of the objects whose definition is known must have an
       `extension_type` that it lists. The definitions among the objects of the
-      bundle are known too, and those given win over them. Nothing is fetched.
+      bundle are known too, and those given win over them. The published TLP 2.0
+      extension is always known and cannot be replaced. Nothing is fetched.
 
     * `:types`, a list of modules of custom types; see `Stix.V21.CustomObject`.
       The default is the list in the application environment.

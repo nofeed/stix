@@ -35,22 +35,9 @@ defmodule Stix do
   def decode(json) when is_binary(json), do: decode(json, [])
 
   @doc """
-  Decodes JSON, with these options; `decode/1` uses their defaults.
-
-    * `:mode`: `:strict`, the default, returns the first error. `:partial` takes
-      a bundle and leaves out its invalid objects. It returns the index and the
-      error of each of those; see `Stix.V21.Bundle.decode/2`.
-
-    * `:extension_definitions`, a list of `Stix.V21.ExtensionDefinition`. The
-      extensions of the objects whose definition is known must have an
-      `extension_type` that it lists. In a bundle, the definitions among its
-      objects are known too, and those given win over them. Nothing is fetched.
-
-    * `:types`, a list of modules of custom types; see `Stix.V21.CustomObject`.
-      The default is the list in the application environment.
-
-  Options that are not a keyword list, and any other option or mode, raise
-  `ArgumentError`.
+  Decodes JSON, with the options of `Stix.V21.Bundle.decode/2`; `decode/1` uses
+  their defaults. A single object is decoded as `Stix.V21.decode/2` does, and
+  `mode: :partial` needs a bundle.
 
       iex> json = ~s({"type": "bundle", "id": "bundle--5d0092c5-5f74-4287-9642-33f4c354e56d",
       ...>            "objects": [{"type": "identity"}]})
