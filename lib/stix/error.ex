@@ -67,6 +67,7 @@ defmodule Stix.Error do
           | :immutable
           | :revoked
           | :different_objects
+          | :conflicting_content
           | :not_a_stix_object
           | :circular
           | :selects_nothing
@@ -123,6 +124,7 @@ defmodule Stix.Error do
   defp describe(:immutable), do: "cannot change between versions"
   defp describe(:revoked), do: "object is revoked and cannot have new versions"
   defp describe(:different_objects), do: "objects do not share the same id"
+  defp describe(:conflicting_content), do: "is shared by objects with different content"
   defp describe(:not_a_stix_object), do: "is not a STIX Object"
   defp describe(:circular), do: "refers to the marking definition that it is in"
   defp describe(:selects_nothing), do: "does not select any content of the object"
