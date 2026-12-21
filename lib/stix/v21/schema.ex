@@ -29,6 +29,9 @@ defmodule Stix.V21.Schema do
   @doc "What decoding accepts in this type but building does not, for `Stix.V21.Vocabulary`."
   @callback deviations(struct()) :: [{Error.path(), String.t()}]
 
+  @doc "Checks what only building and new versions require."
+  @callback check_new(struct()) :: :ok | {:error, Error.t()}
+
   defmacro __using__(opts) do
     opts = expand_aliases(opts, __CALLER__)
 
@@ -87,7 +90,11 @@ defmodule Stix.V21.Schema do
       @impl true
       def deviations(_struct), do: []
 
-      defoverridable new: 1, decode: 1, validate: 1, deviations: 1
+      @doc false
+      @impl true
+      def check_new(_struct), do: :ok
+
+      defoverridable new: 1, decode: 1, validate: 1, deviations: 1, check_new: 1
 
       defimpl JSON.Encoder do
         def encode(struct, encoder), do: struct |> Schema.to_map() |> encoder.(encoder)
@@ -107,6 +114,7 @@ defmodule Stix.V21.Schema do
          {:ok, built} <- module.decode(map),
          :ok <- check_json_values(built),
          :ok <- check_reserved(built),
+         :ok <- module.check_new(built),
          do: {:ok, built}
   end
 

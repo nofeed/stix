@@ -69,6 +69,38 @@ defmodule Stix.V21.BuildingTest do
     end
   end
 
+  describe "an indicator's pattern when building" do
+    defp indicator(pattern, type \\ "stix") do
+      V21.Indicator.new(
+        pattern: pattern,
+        pattern_type: type,
+        valid_from: ~U[2016-01-01 00:00:00Z]
+      )
+    end
+
+    test "is parsed when the pattern type is stix" do
+      assert {:ok, _indicator} = indicator("[file:name = 'a']")
+
+      assert {:error, %Error{reason: :invalid_pattern, path: ["pattern"], position: 11}} =
+               indicator("[file:name 'a']")
+    end
+
+    test "may use what parsing does not support yet, or another language" do
+      assert {:ok, _indicator} = indicator("[file:size > 10]")
+      assert {:ok, _indicator} = indicator("not a stix pattern", "yara")
+    end
+
+    test "is checked in new versions, but not when decoding" do
+      {:ok, indicator} = indicator("[file:name = 'a']")
+
+      assert {:error, %Error{reason: :invalid_pattern}} =
+               Stix.Versioned.new_version(indicator, pattern: "[")
+
+      json = minimal("indicator") |> Map.put("pattern", "[")
+      assert {:ok, _indicator} = V21.decode(json)
+    end
+  end
+
   describe "created and modified when building" do
     test "take a DateTime of any precision, with at least milliseconds" do
       for {created, modified, created_text, modified_text} <- [
