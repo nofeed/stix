@@ -255,43 +255,65 @@ defmodule Stix.V21.Schema do
   @doc false
   # Names in custom properties and extensions, at any depth, whose suffix says
   # what their value is (section 3.1), with the path of the name and the error.
-  # Only this struct's own: not those of nested structs.
+  # Only this struct's own: not those of nested structs. At most the first in
+  # each custom property and each extension, because the paths of all of them
+  # could take space that grows with the square of the depth.
   @spec suffix_violations(struct()) :: [{Error.path(), Error.t()}]
   def suffix_violations(%module{custom: custom} = struct) do
-    open =
-      for {name, _presence, {:extensions, _known} = type, key} <- module.__properties__(),
-          value = Map.fetch!(struct, name),
-          is_map(value),
-          do: {[key], open(type, value)}
+    # Custom properties sit beside the struct's own, which an encoding can be of.
+    # Only the property `extensions` has an extensions type.
+    sources =
+      case Map.get(struct, :extensions) do
+        %{} = extensions ->
+          {:extensions, _presence, type, key} =
+            List.keyfind!(module.__properties__(), :extensions, 0)
 
-    # Custom properties sit beside the others, which an encoding can be of.
-    violations(custom, ["custom"], to_map(struct)) ++
-      Enum.flat_map(open, fn {path, value} -> violations(value, path) end)
+          open = open(type, extensions)
+          [{["custom"], custom, struct}, {[key], open, open}]
+
+        _none ->
+          [{["custom"], custom, struct}]
+      end
+
+    for {path, map, siblings} <- sources,
+        {name, value} <- map |> Map.to_list() |> Enum.sort(),
+        violation = violation(name, value, Enum.reverse(path), siblings),
+        do: violation
   end
 
-  defp violations(%{} = map, path) when not is_struct(map), do: violations(map, path, map)
+  # The first violation at a name or inside its value, or nil. Paths are built
+  # reversed, so that the time is proportional to the size of the value.
+  # `siblings` are the names beside it, for encodings: a map, or the struct whose
+  # custom properties they are.
+  defp violation(name, value, rpath, siblings) do
+    rpath = [name | rpath]
 
-  defp violations([_ | _] = values, path) do
-    if List.improper?(values),
-      do: [],
-      else:
-        values |> Enum.with_index() |> Enum.flat_map(fn {v, i} -> violations(v, path ++ [i]) end)
+    case is_binary(name) && suffix(name, value, siblings) do
+      {:error, error} ->
+        path = Enum.reverse(rpath)
+        {path, %{error | path: path ++ error.path}}
+
+      _ok ->
+        violation(value, rpath)
+    end
   end
 
-  defp violations(_value, _path), do: []
-
-  # `siblings` are the names beside them, for encodings.
-  defp violations(map, path, siblings) do
-    Enum.flat_map(Enum.sort(map), fn {name, value} ->
-      own =
-        case is_binary(name) && suffix(name, value, siblings) do
-          {:error, error} -> [{path ++ [name], %{error | path: path ++ [name | error.path]}}]
-          _ok -> []
-        end
-
-      own ++ violations(value, path ++ [name])
-    end)
+  defp violation(%{} = map, rpath) when not is_struct(map) do
+    map
+    |> Map.to_list()
+    |> Enum.sort()
+    |> Enum.find_value(fn {name, value} -> violation(name, value, rpath, map) end)
   end
+
+  defp violation([_ | _] = values, rpath) do
+    unless List.improper?(values) do
+      values
+      |> Enum.with_index()
+      |> Enum.find_value(fn {value, index} -> violation(value, [index | rpath]) end)
+    end
+  end
+
+  defp violation(_value, _rpath), do: nil
 
   defp suffix(name, value, map) do
     cond do
@@ -316,6 +338,8 @@ defmodule Stix.V21.Schema do
   end
 
   # An encoding needs the property that it is the encoding of.
+  defp encoded(base, %_{} = struct), do: encoded(base, to_map(struct))
+
   defp encoded(base, map),
     do: if(is_map_key(map, base), do: :ok, else: Error.new({:without, base}))
 

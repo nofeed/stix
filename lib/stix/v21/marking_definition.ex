@@ -183,22 +183,27 @@ defmodule Stix.V21.MarkingDefinition do
   defp check_tlp(_marking, {nil, _path}), do: :ok
 
   defp check_tlp(marking, {{version, level}, _path}) when is_map_key(@tlp, {version, level}) do
-    # Custom properties are kept, as on any object.
-    ignored = if missing_name(marking), do: [:custom, :name], else: [:custom]
-    published = version |> tlp(level) |> Map.from_struct() |> Map.drop(ignored)
-
-    case Enum.find(published, fn {name, value} ->
-           not matches?(Map.fetch!(marking, name), value)
-         end) do
-      nil -> :ok
-      {name, nil} -> Error.new(:not_in_published_tlp, [Atom.to_string(name)])
-      {name, value} -> Error.new({:expected, {:const, value}}, [Atom.to_string(name)])
-    end
+    ignored = if missing_name(marking), do: [:name], else: []
+    check_published(marking, tlp(version, level), ignored)
   end
 
   defp check_tlp(_marking, {{version, _level}, path}) do
     levels = for {{^version, level}, _id} <- @tlp, do: level
     Error.new({:expected, {:one_of, levels}}, path)
+  end
+
+  @doc false
+  # Fails where an object differs from the published one, except in its custom
+  # properties, which are kept as on any object, and in those `ignored`.
+  @spec check_published(struct(), struct(), [atom()]) :: :ok | {:error, Error.t()}
+  def check_published(object, published, ignored) do
+    expected = published |> Map.from_struct() |> Map.drop([:custom | ignored])
+
+    case Enum.find(expected, fn {name, value} -> not matches?(Map.fetch!(object, name), value) end) do
+      nil -> :ok
+      {name, nil} -> Error.new(:not_in_published_tlp, [Atom.to_string(name)])
+      {name, value} -> Error.new({:expected, {:const, value}}, [Atom.to_string(name)])
+    end
   end
 
   defp matches?(%Timestamp{} = a, %Timestamp{} = b), do: Timestamp.compare(a, b) == :eq

@@ -4,7 +4,7 @@ defmodule StixTest do
   doctest Stix
 
   alias Stix.{Error, Identifier, Timestamp}
-  alias Stix.V21.{Bundle, Identity, Unsupported}
+  alias Stix.V21.{Bundle, Identity, Unsupported, Vocabulary}
 
   @identity_id "identity--f431f809-377b-45e0-aa1c-6a4751cae5ff"
 
@@ -181,6 +181,37 @@ defmodule StixTest do
       for value <- [{1}, <<255>>] do
         identity = %{Identity.new!(name: "ACME") | custom: %{"x_acme" => value}}
         assert {:error, %Error{reason: {:not_encodable, _}}} = Stix.encode(identity)
+      end
+    end
+  end
+
+  describe "hostile input" do
+    # Each call has to take time and memory in proportion to the size.
+    @tag timeout: 60_000
+    test "a deeply nested custom property is handled in linear time" do
+      depth = 100_000
+
+      # Maps, lists, and maps with a wrong value for a suffix at every level.
+      for {open, close, listed} <- [
+            {~s({"a":), "}", 0},
+            {"[", "]", 0},
+            {~s({"a_ref":1,"b":), "}", 1}
+          ] do
+        deep = String.duplicate(open, depth) <> "1" <> String.duplicate(close, depth)
+
+        json =
+          ~s({"type":"identity","spec_version":"2.1","id":"#{@identity_id}",) <>
+            ~s("created":"2016-04-06T20:03:00.000Z","modified":"2016-04-06T20:03:00.000Z",) <>
+            ~s("name":"ACME","x_deep":#{deep}})
+
+        {decode, {:ok, identity}} = :timer.tc(fn -> Stix.decode(json) end)
+        {listing, terms} = :timer.tc(fn -> Vocabulary.non_suggested(identity) end)
+
+        {building, _result} =
+          :timer.tc(fn -> Identity.new(name: "ACME", custom: identity.custom) end)
+
+        assert length(terms) == listed
+        for microseconds <- [decode, listing, building], do: assert(microseconds < 1_000_000)
       end
     end
   end

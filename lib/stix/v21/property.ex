@@ -44,6 +44,9 @@ defmodule Stix.V21.Property do
 
   # Validates a value, converting it to its Elixir representation.
   @spec cast(type(), term()) :: {:ok, term()} | {:error, Error.t()}
+  # The objects of a bundle, which applies its options to all of them. Called
+  # like the others, through the module in the type.
+  def cast({:struct, Stix.V21 = module}, value), do: module.decode_object(value)
   def cast({:struct, module}, value), do: module.decode(value)
   def cast({:open_vocab, _name}, value), do: cast(:string, value)
 

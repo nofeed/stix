@@ -138,6 +138,27 @@ defmodule Stix.V21.BuildingTest do
       assert {:ok, _identity} = Identity.new(name: "a", custom: valid)
     end
 
+    test "only the first in each custom property and extension is listed" do
+      key = "extension-definition--#{@uuid}"
+
+      json =
+        minimal("identity")
+        |> Map.put("x_a", %{"b_ref" => 1, "c" => [%{"d_hex" => "z"}]})
+        |> Map.put("x_e_ref", 2)
+        |> Map.put("extensions", %{
+          key => %{"extension_type" => "property-extension", "f_bin" => "!", "g_ref" => 3}
+        })
+
+      {:ok, identity} = V21.decode(json)
+
+      assert Vocabulary.non_suggested(identity) == [
+               {["custom", "x_a", "b_ref"], "b_ref"},
+               {["custom", "x_e_ref"], "x_e_ref"},
+               {["extensions", key, "f_bin"], "f_bin"},
+               {["extensions", key], key}
+             ]
+    end
+
     test "an encoding can be of a property that is not custom" do
       assert {:ok, _identity} =
                Identity.new(name: "a", description: "b", custom: %{"description_enc" => "utf-8"})

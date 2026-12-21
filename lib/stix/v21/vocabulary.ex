@@ -179,6 +179,11 @@ defmodule Stix.V21.Vocabulary do
     * The `id` of a cyber-observable if it is a UUIDv5 other than the one that
       its content gives, as in `{["id"], "url--..."}`.
 
+    * Names in custom properties and extensions, at any depth, whose value is not
+      what their suffix says (`_ref`, `_refs`, `_hex`, `_bin`), and `<name>_enc`
+      without `<name>`, as in `{["custom", "x_a", "b_ref"], "b_ref"}`. Only the
+      first in each custom property and each extension is listed.
+
     * Extensions whose definition is not known, as in
       `{["extensions", "extension-definition--..."], "extension-definition--..."}`.
       The definitions known are those given in the option `:extension_definitions`,

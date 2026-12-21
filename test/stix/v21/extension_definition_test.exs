@@ -205,6 +205,50 @@ defmodule Stix.V21.ExtensionDefinitionTest do
       assert Vocabulary.non_suggested(marking) == []
     end
 
+    test "the published TLP 2.0 extension cannot be redefined" do
+      published = V21.MarkingDefinition.tlp_extension_definition()
+      json = published |> JSON.encode!() |> JSON.decode!()
+      forged = Map.put(json, "extension_types", ["new-sdo"])
+      red = V21.MarkingDefinition.tlp("2.0", "red") |> JSON.encode!() |> JSON.decode!()
+
+      assert {:ok, ^published} = V21.decode(json)
+      assert {:ok, _definition} = V21.decode(Map.put(json, "x_note", "kept"))
+
+      assert {:error, %{reason: {:expected, {:const, ["property-extension"]}}, path: path}} =
+               V21.Bundle.decode(bundle([forged, red]))
+
+      assert path == ["objects", 0, "extension_types"]
+
+      # Partial decoding leaves out the forged definition and keeps the marking.
+      red_marking = V21.decode!(red)
+
+      assert {:ok, %{objects: [^red_marking]}, [{0, _error}]} =
+               V21.Bundle.decode(bundle([forged, red]), mode: :partial)
+
+      # A definition given with that id, even built by hand, does not apply.
+      given = %{published | extension_types: ["new-sdo"]}
+      assert {:ok, _marking} = Stix.decode(JSON.encode!(red), extension_definitions: [given])
+    end
+
+    test "decoding one object checks its extensions" do
+      key = @property["id"]
+      json = identity(%{key => %{"extension_type" => "new-sdo"}})
+      reason = {:expected, {:one_of, ["property-extension"]}}
+
+      assert {:ok, _identity} = V21.decode(json)
+
+      assert {:error, %{reason: ^reason, path: ["extensions", ^key, "extension_type"]}} =
+               V21.decode(json, extension_definitions: [V21.decode!(@property)])
+
+      # The published TLP 2.0 extension is always known.
+      tlp = "extension-definition--60a3c5c5-0d10-413e-aab3-9e08dde9e88d"
+
+      assert {:error, %{path: ["extensions", ^tlp, "extension_type"]}} =
+               V21.decode(identity(%{tlp => %{"extension_type" => "new-sdo"}}))
+
+      assert_raise ArgumentError, fn -> V21.decode(json, mode: :partial) end
+    end
+
     test "options are checked" do
       for opts <- [[extension_definitions: [%{}]], [extension_definitions: nil], [mode: :partial]] do
         assert_raise ArgumentError, fn ->

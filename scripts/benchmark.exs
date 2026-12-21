@@ -1,4 +1,5 @@
-# Prints how long a large bundle takes to decode and encode, next to plain JSON:
+# Prints how long a large bundle takes to decode, encode and list its
+# non-suggested terms, next to plain JSON:
 #
 #     MIX_ENV=prod mix run scripts/benchmark.exs
 #
@@ -67,7 +68,8 @@ for {name, fun} <- [
       {"Stix.decode!/1", fn -> Stix.decode!(json) end},
       {"Stix.decode/2, partial", fn -> Stix.decode(json, mode: :partial) end},
       {"JSON.encode!/1", fn -> JSON.encode!(bundle) end},
-      {"Stix.encode!/1", fn -> Stix.encode!(object) end}
+      {"Stix.encode!/1", fn -> Stix.encode!(object) end},
+      {"non_suggested/1", fn -> Stix.V21.Vocabulary.non_suggested(object) end}
     ] do
   measure = fn ->
     # A new process for each run, so that none collects the garbage of another.
