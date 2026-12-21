@@ -112,8 +112,8 @@ defmodule Stix do
   `created_by_ref` cannot change. Revoked objects cannot have new versions.
 
   This function, `revoke/1` and `compare_versions/2` raise
-  `Protocol.UndefinedError` for bundles and marking definitions, which have no
-  versions, and for `Stix.V21.Unsupported` objects.
+  `Protocol.UndefinedError` for bundles, marking definitions and cyber-observables,
+  which have no versions, and for `Stix.V21.Unsupported` objects.
 
       iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME")
       iex> {:ok, renamed} = Stix.new_version(identity, name: "ACME, Inc.")

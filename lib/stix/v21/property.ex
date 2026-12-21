@@ -3,6 +3,7 @@ defmodule Stix.V21.Property do
   # The STIX data types (section 2): how each is validated and typed.
 
   alias Stix.{Error, Identifier, Timestamp}
+  alias Stix.V21.Address
 
   @type type ::
           :string
@@ -17,6 +18,11 @@ defmodule Stix.V21.Property do
           | :json_value
           | :selector
           | :relationship_type
+          | :hex
+          | :ipv4_address
+          | :ipv6_address
+          | :domain_name
+          | :email_address
           | {:const, String.t()}
           | {:integer, Range.t()}
           | {:open_vocab, String.t()}
@@ -166,6 +172,12 @@ defmodule Stix.V21.Property do
     match?({:ok, %URI{scheme: <<_, _::binary>>}}, URI.new(value)) and
       Enum.all?(escapes, &escape?/1)
   end
+
+  defp format?(:hex, value), do: value != "" and Base.valid16?(value, case: :mixed)
+  defp format?(:ipv4_address, value), do: Address.ipv4?(value)
+  defp format?(:ipv6_address, value), do: Address.ipv6?(value)
+  defp format?(:domain_name, value), do: Address.domain_name?(value)
+  defp format?(:email_address, value), do: Address.email?(value)
 
   defp format?(:relationship_type, value), do: value != "" and slug_chars?(value)
 

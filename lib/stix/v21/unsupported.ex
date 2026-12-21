@@ -14,7 +14,10 @@ defmodule Stix.V21.Unsupported do
       {Stix.V21.Unsupported, "note", %{"content" => "Hi"}}
   """
 
-  use Stix.V21.Schema, required: [type: :string, id: {:identifier, {:except, []}}]
+  # `defanged` is a property of the cyber-observables that are not modelled yet.
+  use Stix.V21.Schema,
+    required: [type: :string, id: {:identifier, {:except, []}}],
+    allow_reserved: ["defanged"]
 
   alias Stix.{Error, Identifier}
   alias Stix.V21

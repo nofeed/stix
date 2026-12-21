@@ -2,7 +2,7 @@ defmodule Stix.V21.Indicator do
   @moduledoc """
   A pattern that detects suspicious or malicious activity (section 4.7).
 
-  `pattern` is kept as text and is not parsed.
+  `pattern` is kept as text and is not parsed. See `Stix.Pattern.parse/1` for that.
 
       iex> {:ok, indicator} =
       ...>   Stix.V21.Indicator.new(

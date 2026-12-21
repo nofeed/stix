@@ -11,7 +11,7 @@ for path <- Path.wildcard("test/fixtures/{oasis,oasis-common}/*.json") do
   File.write!(Path.join(output, Path.basename(path)), json)
 end
 
-for name <- ["spec-examples.json", "spec-markings.json"] do
+for name <- ["spec-examples.json", "spec-markings.json", "spec-observables.json"] do
   examples = Path.join("test/fixtures", name) |> File.read!() |> JSON.decode!()
   bundle = Stix.V21.Bundle.new!(objects: Enum.map(examples, &Stix.V21.decode!/1))
   File.write!(Path.join(output, name), Stix.encode!(bundle))

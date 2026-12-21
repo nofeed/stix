@@ -1,0 +1,405 @@
+[
+  {
+    "type": "ipv4-addr",
+    "id": "ipv4-addr--28bb3599-77cd-5a82-a950-b5bc3caf07c4",
+    "value": "198.51.100.3"
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--1b40e321-ae73-5637-bd97-33c35a86b80d",
+    "hashes": {
+      "MD5": "3773a88f65a5e780c8dff9cdc3a056f3"
+    },
+    "size": 25537,
+    "extensions": {
+      "ntfs-ext": {
+        "sid": "1234567"
+      }
+    }
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--28bb3599-77cd-5a82-a950-b5bc3caf07c4",
+    "value": "198.51.100.3"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--055987b7-7d94-5326-8e20-c3dad8241976",
+    "value": "198.52.200.4"
+  },
+  {
+    "type": "file",
+    "id": "file--ba8965d8-e4ec-5f9c-a4df-1c460994ca58",
+    "spec_version": "2.1",
+    "hashes": {
+      "MD5": "a92e5b2bae0b4b3a3d81c85610b95cd4",
+      "SHA-1": "5374e08903744ceeaedd8f5e1bfc06b2c4688e76"
+    },
+    "size": 77312,
+    "name": "a92e5b2bae.exe",
+    "parent_directory_ref": "directory--ab82f84a-5afc-5ea7-8d98-9fcbc277eda6"
+  },
+  {
+    "type": "domain-name",
+    "spec_version": "2.1",
+    "id": "domain-name--bedb4899-d24b-5401-bc86-8f6b4cc18ec7",
+    "value": "example.com",
+    "resolves_to_refs": [
+      "ipv4-addr--28bb3599-77cd-5a82-a950-b5bc3caf07c4"
+    ]
+  },
+  {
+    "type": "email-addr",
+    "spec_version": "2.1",
+    "id": "email-addr--7165e2a9-671f-585d-b1e1-ca59c671d934",
+    "value": "john@example.com",
+    "display_name": "John Doe"
+  },
+  {
+    "type": "email-addr",
+    "spec_version": "2.1",
+    "id": "email-addr--6deb37bd-12b7-54ae-805f-5f7146f3d171",
+    "value": "jdoe@example.com",
+    "display_name": "John Doe"
+  },
+  {
+    "type": "email-addr",
+    "spec_version": "2.1",
+    "id": "email-addr--2aeeb98c-9db4-525e-874d-221fdfe9f76e",
+    "value": "mary@example.com",
+    "display_name": "Mary Smith"
+  },
+  {
+    "type": "email-addr",
+    "spec_version": "2.1",
+    "id": "email-addr--9b7e29b3-fd8d-562e-b3f0-8fc8134f5dda",
+    "value": "joe@example.com",
+    "display_name": "Joe Smith"
+  },
+  {
+    "type": "email-addr",
+    "spec_version": "2.1",
+    "id": "email-addr--3734e66b-c4e8-5d0b-bca9-befdd5699746",
+    "value": "bob@example.com",
+    "display_name": "Bob Smith"
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--cfebcece-2336-51b0-baf1-d94daae5e1d1",
+    "name": "tabby_pics.zip",
+    "magic_number_hex": "504B0304",
+    "hashes": {
+      "SHA-256": "fe90a7e910cb3a4739bed9180e807e93fa70c90f25a8915476f5e4bfbac681db"
+    }
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--949eb97a-da1e-5292-8959-03c4249dc9f3",
+    "hashes": {
+      "SHA-256": "fe90a7e910cb3a4739bed9180e807e93fa70c90f25a8915476f5e4bfbac681db"
+    },
+    "size": 25536,
+    "name": "foo.dll"
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--7d1e3a18-89e7-5bc5-be36-9879f5b7f5c8",
+    "hashes": {
+      "SHA-256": "841a8921140aba50671ebb0770fecc4ee308c4952cfeff8de154ab14eeef4649"
+    },
+    "name": "quêry.dll",
+    "name_enc": "windows-1252"
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--39643577-13b7-5f21-9584-df7e7c33f357",
+    "hashes": {
+      "SHA-256": "ceafbfd424be2ca4a5f0402cae090dda2fb0526cf521b60b60077c0f622b285a"
+    },
+    "parent_directory_ref": "directory--0a58d0c1-59e6-5afd-8252-dcd3f13e5622",
+    "name": "qwerty.dll"
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--70221dbf-52fd-5377-9619-c0ce6b3ffc8c",
+    "hashes": {
+      "SHA-256": "ceafbfd424be2ca4a5f0402cae090dda2fb0526cf521b60b60077c0f622b285a"
+    }
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--c0e2b1c9-232d-5b64-8b74-b6aee5bb9c47",
+    "hashes": {
+      "SHA-256": "19c549ec2628b989382f6b280cbd7bb836a0b461332c0fe53511ce7d584b89d3"
+    }
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--5d0833b7-065e-571f-8bf2-657cb9569570",
+    "hashes": {
+      "SHA-256": "0969de02ecf8a5f003e3f6d063d848c8a193aada092623f8ce408c15bcb5f038"
+    }
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--9a1f834d-2506-5367-baec-7aa63996ac43",
+    "name": "foo.zip",
+    "hashes": {
+      "SHA-256": "35a01331e9ad96f751278b891b6ea09699806faedfa237d40513d92ad1b7100f"
+    },
+    "mime_type": "application/zip",
+    "extensions": {
+      "archive-ext": {
+        "contains_refs": [
+          "file--70221dbf-52fd-5377-9619-c0ce6b3ffc8c",
+          "file--c0e2b1c9-232d-5b64-8b74-b6aee5bb9c47",
+          "file--5d0833b7-065e-571f-8bf2-657cb9569570"
+        ]
+      }
+    }
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--ba04c974-3cef-5f42-adc7-084d467874e2",
+    "hashes": {
+      "SHA-256": "35a01331e9ad96f751278b891b6ea09699806faedfa237d40513d92ad1b7100f"
+    },
+    "extensions": {
+      "ntfs-ext": {
+        "alternate_data_streams": [
+          {
+            "name": "second.stream",
+            "size": 25536
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--965aa96f-d90a-506a-8317-d38d44b235f9",
+    "name": "example.pdf",
+    "extensions": {
+      "pdf-ext": {
+        "version": "1.7",
+        "document_info_dict": {
+          "Title": "Sample document",
+          "Author": "Adobe Systems Incorporated",
+          "Creator": "Adobe FrameMaker 5.5.3 for Power Macintosh",
+          "Producer": "Acrobat Distiller 3.01 for Power Macintosh",
+          "CreationDate": "20070412090123-02"
+        },
+        "pdfid0": "DFCE52BD827ECF765649852119D",
+        "pdfid1": "57A1E0F9ED2AE523E313C"
+      }
+    }
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--66772174-3442-5e0d-b577-4bd7be55fb87",
+    "name": "picture.jpg",
+    "hashes": {
+      "SHA-256": "4bac27393bdd9777ce02453256c5577cd02275510b2227f473d03f533924f877"
+    },
+    "extensions": {
+      "raster-image-ext": {
+        "exif_tags": {
+          "Make": "Nikon",
+          "Model": "D7000",
+          "XResolution": 4928,
+          "YResolution": 3264
+        }
+      }
+    }
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--9af228db-9a04-5787-ad43-ccadc137a0e2",
+    "name": "example.exe",
+    "extensions": {
+      "windows-pebinary-ext": {
+        "pe_type": "exe",
+        "machine_hex": "014c",
+        "number_of_sections": 4,
+        "time_date_stamp": "2016-01-22T12:31:12Z",
+        "pointer_to_symbol_table_hex": "74726144",
+        "number_of_symbols": 4542568,
+        "size_of_optional_header": 224,
+        "characteristics_hex": "818f",
+        "optional_header": {
+          "magic_hex": "010b",
+          "major_linker_version": 2,
+          "minor_linker_version": 25,
+          "size_of_code": 512,
+          "size_of_initialized_data": 283648,
+          "size_of_uninitialized_data": 0,
+          "address_of_entry_point": 4096,
+          "base_of_code": 4096,
+          "base_of_data": 8192,
+          "image_base": 14548992,
+          "section_alignment": 4096,
+          "file_alignment": 4096,
+          "major_os_version": 1,
+          "minor_os_version": 0,
+          "major_image_version": 0,
+          "minor_image_version": 0,
+          "major_subsystem_version": 4,
+          "minor_subsystem_version": 0,
+          "win32_version_value_hex": "00",
+          "size_of_image": 299008,
+          "size_of_headers": 4096,
+          "checksum_hex": "00",
+          "subsystem_hex": "03",
+          "dll_characteristics_hex": "00",
+          "size_of_stack_reserve": 100000,
+          "size_of_stack_commit": 8192,
+          "size_of_heap_reserve": 100000,
+          "size_of_heap_commit": 4096,
+          "loader_flags_hex": "abdbffde",
+          "number_of_rva_and_sizes": 3758087646
+        },
+        "sections": [
+          {
+            "name": "CODE",
+            "entropy": 0.061089
+          },
+          {
+            "name": "DATA",
+            "entropy": 7.980693
+          },
+          {
+            "name": "NicolasB",
+            "entropy": 0.607433
+          },
+          {
+            "name": ".idata",
+            "entropy": 0.607433
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--1ea47840-aa39-5aa8-b4a2-cd203eb6662a",
+    "value": "198.51.100.0/24"
+  },
+  {
+    "type": "ipv6-addr",
+    "spec_version": "2.1",
+    "id": "ipv6-addr--85a85a8c-ee99-5722-946d-3c3a3270fc6f",
+    "value": "2001:0db8:85a3:0000:0000:8a2e:0370:7334"
+  },
+  {
+    "type": "ipv6-addr",
+    "spec_version": "2.1",
+    "id": "ipv6-addr--084d3b4c-7785-568a-a569-0c61c95754ab",
+    "value": "2001:0db8::/96"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--9cf4a8ec-7640-5f40-a006-79942896168b",
+    "value": "198.51.100.2"
+  },
+  {
+    "type": "domain-name",
+    "spec_version": "2.1",
+    "id": "domain-name--bedb4899-d24b-5401-bc86-8f6b4cc18ec7",
+    "value": "example.com"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--ad74bc22-43d2-52ed-890e-7d382f58e1eb",
+    "value": "203.0.113.1"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--826fe3cb-56b0-5620-9d30-4c17ed7b24e3",
+    "value": "203.0.113.5"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--a2935766-2522-5939-9513-cc3536f212a3",
+    "value": "203.0.113.2"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--13cba85b-1780-5517-b600-7b6546cfd760",
+    "value": "198.51.100.34"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--23476ffc-8715-5eee-bd37-2f204b7db486",
+    "value": "198.51.100.54"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--165070a8-c561-58a8-8659-fce2f255c2c0",
+    "value": "198.51.100.53"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--4b8ed646-46df-5a9c-b5a6-b3ae128f35a6",
+    "value": "198.51.100.9"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--f85034be-e4ad-5153-aa6b-79c450eb25b3",
+    "value": "198.51.100.5"
+  },
+  {
+    "type": "ipv4-addr",
+    "spec_version": "2.1",
+    "id": "ipv4-addr--72073c96-1246-5058-8e5c-6ca59d656dee",
+    "value": "198.51.100.6"
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--3eb55c0e-fe96-588b-a7ab-10f55f7ec596",
+    "name": "gedit-bin",
+    "hashes": {
+      "SHA-256": "aec070645fe53ee3b3763059376134f058cc337247c978add178b6ccdfb0019f"
+    }
+  },
+  {
+    "type": "file",
+    "spec_version": "2.1",
+    "id": "file--ca7d6a8a-b79e-5c3b-b736-8d48adcf0c97",
+    "hashes": {
+      "SHA-256": "bf07a7fbb825fc0aae7bf4a1177b2b31fcf8a3feeaf7092761e18c859ee52a9c"
+    },
+    "name": "sirvizio.exe"
+  },
+  {
+    "type": "url",
+    "spec_version": "2.1",
+    "id": "url--47c3cf9a-5027-5bf0-997a-017c7edc7c55",
+    "value": "https://example.com/research/index.html"
+  }
+]

@@ -11,9 +11,14 @@ defmodule Stix.V21 do
     AttackPattern,
     Bundle,
     Campaign,
+    DomainName,
+    EmailAddr,
+    File,
     Identity,
     Indicator,
     IntrusionSet,
+    IPv4Addr,
+    IPv6Addr,
     Malware,
     MarkingDefinition,
     Relationship,
@@ -23,6 +28,7 @@ defmodule Stix.V21 do
     ThreatActor,
     Tool,
     Unsupported,
+    URL,
     Vulnerability
   }
 
@@ -33,9 +39,14 @@ defmodule Stix.V21 do
                {"attack-pattern", AttackPattern},
                {"bundle", Bundle},
                {"campaign", Campaign},
+               {"domain-name", DomainName},
+               {"email-addr", EmailAddr},
+               {"file", File},
                {"identity", Identity},
                {"indicator", Indicator},
                {"intrusion-set", IntrusionSet},
+               {"ipv4-addr", IPv4Addr},
+               {"ipv6-addr", IPv6Addr},
                {"malware", Malware},
                {"marking-definition", MarkingDefinition},
                {"relationship", Relationship},
@@ -43,6 +54,7 @@ defmodule Stix.V21 do
                {"sighting", Sighting},
                {"threat-actor", ThreatActor},
                {"tool", Tool},
+               {"url", URL},
                {"vulnerability", Vulnerability}
              ]
            )

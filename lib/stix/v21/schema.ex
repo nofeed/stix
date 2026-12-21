@@ -6,20 +6,28 @@ defmodule Stix.V21.Schema do
   #
   # `new/1`, `decode/1` and new versions all validate through `decode/2` below.
   # Properties outside the table are kept, as they are, in the `custom` field.
+  # Building rejects those with a reserved name: the names below and those in
+  # `except`, but not those in `allow_reserved`.
 
   alias Stix.{Error, Timestamp}
   alias Stix.V21.Property
 
-  @reserved ~w(severity username phone_numbers action)
+  # Names that conforming content cannot use for custom properties (sections 3.2
+  # and 3.8).
+  @reserved ~w(defanged severity username phone_numbers action)
 
   @typedoc "The last element is the name in JSON."
   @type property :: {atom(), :required | :optional, Property.type(), String.t()}
 
   @callback __properties__() :: [property()]
+  @callback __reserved__() :: [String.t()]
   @callback decode(term()) :: {:ok, struct()} | {:error, Error.t()}
 
   @doc "Checks the constraints that involve more than one property."
   @callback validate(struct()) :: :ok | {:error, Error.t()}
+
+  @doc "What decoding accepts in this type but building does not, for `Stix.V21.Vocabulary`."
+  @callback deviations(struct()) :: [{Error.path(), String.t()}]
 
   defmacro __using__(opts) do
     opts = expand_aliases(opts, __CALLER__)
@@ -39,6 +47,10 @@ defmodule Stix.V21.Schema do
       @doc false
       @impl true
       def __properties__, do: unquote(Macro.escape(properties))
+
+      @doc false
+      @impl true
+      def __reserved__, do: unquote(Schema.reserved(opts))
 
       @doc """
       Builds and validates a struct from Elixir values.
@@ -71,7 +83,11 @@ defmodule Stix.V21.Schema do
       @impl true
       def validate(_struct), do: :ok
 
-      defoverridable new: 1, decode: 1, validate: 1
+      @doc false
+      @impl true
+      def deviations(_struct), do: []
+
+      defoverridable new: 1, decode: 1, validate: 1, deviations: 1
 
       defimpl JSON.Encoder do
         def encode(struct, encoder), do: struct |> Schema.to_map() |> encoder.(encoder)
@@ -103,18 +119,6 @@ defmodule Stix.V21.Schema do
       _names -> Error.new({:expected, :atom_keys})
     end
   end
-
-  # Names that conforming content cannot use for custom properties (sections 3.2
-  # and 3.8). `defanged` is a real property of cyber-observables, which are
-  # still unsupported.
-  @spec reserved(module()) :: [String.t()]
-  def reserved(Stix.V21.Unsupported), do: @reserved
-
-  # The common properties that do not apply to it (section 7.2.1.1).
-  def reserved(Stix.V21.MarkingDefinition),
-    do: ~w(modified revoked labels confidence lang defanged) ++ @reserved
-
-  def reserved(_module), do: ["defanged" | @reserved]
 
   @spec decode(module(), term()) :: {:ok, struct()} | {:error, Error.t()}
   def decode(module, %_{} = struct) do
@@ -230,7 +234,7 @@ defmodule Stix.V21.Schema do
   end
 
   defp check_reserved(%module{custom: custom} = struct) do
-    with :ok <- check_names(custom, reserved(module), :reserved),
+    with :ok <- check_names(custom, module.__reserved__(), :reserved),
          do: check_nested(struct, &check_reserved/2)
   end
 
@@ -293,6 +297,10 @@ defmodule Stix.V21.Schema do
         do: {name, presence, type, Atom.to_string(name)}
   end
 
+  @spec reserved(keyword()) :: [String.t()]
+  def reserved(opts),
+    do: (Keyword.get(opts, :except, []) ++ @reserved) -- Keyword.get(opts, :allow_reserved, [])
+
   @spec enforced([property()]) :: [atom()]
   def enforced(properties) do
     for {name, :required, type, _key} <- properties, default(type) == nil, do: name
@@ -300,7 +308,8 @@ defmodule Stix.V21.Schema do
 
   @spec fields([property()]) :: keyword()
   def fields(properties) do
-    for({name, _presence, type, _key} <- properties, do: {name, default(type)}) ++ [custom: %{}]
+    for({name, presence, type, _key} <- properties, do: {name, field_default(presence, type)}) ++
+      [custom: %{}]
   end
 
   @spec typespec([property()]) :: Macro.t()
@@ -316,6 +325,10 @@ defmodule Stix.V21.Schema do
     custom = quote(do: %{String.t() => term()})
     quote(do: %__MODULE__{unquote_splicing(fields ++ [custom: custom])})
   end
+
+  # An optional constant that is absent stays absent.
+  defp field_default(:required, type), do: default(type)
+  defp field_default(:optional, _type), do: nil
 
   defp default({:const, value}), do: value
   defp default(_type), do: nil

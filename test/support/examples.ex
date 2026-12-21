@@ -9,15 +9,20 @@ defmodule Stix.Examples do
   alias Stix.V21.{
     AttackPattern,
     Campaign,
+    DomainName,
+    EmailAddr,
     Identity,
     Indicator,
     IntrusionSet,
+    IPv4Addr,
+    IPv6Addr,
     Malware,
     Relationship,
     Report,
     Sighting,
     ThreatActor,
     Tool,
+    URL,
     Vulnerability
   }
 
@@ -55,19 +60,35 @@ defmodule Stix.Examples do
     {"vulnerability", Vulnerability, %{"name" => "Heartbleed"}}
   ]
 
+  # The same for cyber-observables.
+  @observables [
+    {"domain-name", DomainName, %{"value" => "example.com"}},
+    {"email-addr", EmailAddr, %{"value" => "john@example.com"}},
+    {"file", V21.File, %{"name" => "foo.dll"}},
+    {"ipv4-addr", IPv4Addr, %{"value" => "198.51.100.3"}},
+    {"ipv6-addr", IPv6Addr, %{"value" => "2001:0db8::/96"}},
+    {"url", URL, %{"value" => "https://example.com/research/index.html"}}
+  ]
+
   @spec objects() :: [{String.t(), module(), map()}]
   def objects, do: @objects
 
-  def minimal(type) do
-    {^type, _module, specific} = List.keyfind(@objects, type, 0)
+  @spec observables() :: [{String.t(), module(), map()}]
+  def observables, do: @observables
 
-    Map.merge(specific, %{
-      "type" => type,
+  def minimal(type) do
+    {^type, _module, specific} = List.keyfind(@objects ++ @observables, type, 0)
+    common = %{"type" => type, "id" => "#{type}--#{@uuid}"}
+
+    versioned = %{
       "spec_version" => "2.1",
-      "id" => "#{type}--#{@uuid}",
       "created" => "2016-04-06T20:03:48.000Z",
       "modified" => "2016-04-06T20:03:48.000Z"
-    })
+    }
+
+    if List.keymember?(@objects, type, 0),
+      do: specific |> Map.merge(common) |> Map.merge(versioned),
+      else: Map.merge(specific, common)
   end
 
   def with_reference(reference),
@@ -79,6 +100,22 @@ defmodule Stix.Examples do
   def assert_error(json, reason, path) do
     assert {:error, %Error{reason: ^reason, path: ^path} = error} = V21.decode(json)
     assert is_binary(Exception.message(error))
+  end
+
+  def any_values, do: [nil, true, 1, 1.5, "a", "", [], ["a"], [nil], [%{}], %{}, %{"a" => 1}]
+
+  # In each property, any JSON value is either kept or an error with a path.
+  def assert_handles_any_value(json, module) do
+    for value <- any_values(), {_name, _presence, _type, key} <- module.__properties__() do
+      case V21.decode(Map.put(json, key, value)) do
+        {:ok, object} ->
+          assert Map.fetch!(round_trip(object), key) == value
+          assert is_list(V21.Vocabulary.non_suggested(object))
+
+        {:error, %Error{path: path}} ->
+          assert path != []
+      end
+    end
   end
 
   def round_trip(object), do: object |> Stix.encode!() |> JSON.decode!()

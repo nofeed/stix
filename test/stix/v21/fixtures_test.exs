@@ -14,6 +14,8 @@ defmodule Stix.V21.FixturesTest do
     * `test/fixtures/spec-examples.json`: the examples printed in sections 4 and 5 of
       https://docs.oasis-open.org/cti/stix/v2.1/stix-v2.1.html (Errata 01). The
       OASIS repository has no sighting example.
+    * `test/fixtures/spec-observables.json`: every example of the modelled cyber-observables
+      printed anywhere in the specification that has a valid identifier.
   """
   use ExUnit.Case, async: true
 

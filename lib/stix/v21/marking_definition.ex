@@ -32,7 +32,8 @@ defmodule Stix.V21.MarkingDefinition do
           definition_type: {:open_vocab, "definition_type"},
           definition: :object
         ],
-        except: Schema.reserved(__MODULE__)
+        # Section 7.2.1.1.
+        except: ~w(modified revoked labels confidence lang)
       )
 
   # TLP 1.0: section 7.2.1.4. TLP 2.0: the marking-definition objects of
@@ -101,18 +102,22 @@ defmodule Stix.V21.MarkingDefinition do
   defp check_name(_marking, nil), do: :ok
   defp check_name(_marking, name), do: Error.new({:expected, {:const, name}}, ["name"])
 
-  @doc false
+  @impl true
+  def deviations(%__MODULE__{} = marking) do
+    name = missing_name(marking)
+    if name, do: [{["name"], name}], else: []
+  end
+
   # The published name, if this is a TLP 1.0 marking without it. Such markings
   # come from STIX 2.0, where they had no name.
-  @spec missing_name(t()) :: String.t() | nil
-  def missing_name(%__MODULE__{name: nil} = marking) do
+  defp missing_name(%{name: nil} = marking) do
     case claimed_tlp(marking) do
       {{"1.0", level} = tlp, _path} when is_map_key(@tlp, tlp) -> tlp_name(level)
       _other -> nil
     end
   end
 
-  def missing_name(%__MODULE__{}), do: nil
+  defp missing_name(_marking), do: nil
 
   @impl true
   def validate(%__MODULE__{} = marking) do

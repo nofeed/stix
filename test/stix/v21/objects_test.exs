@@ -1,7 +1,15 @@
 defmodule Stix.V21.ObjectsTest do
   use ExUnit.Case, async: true
 
-  import Stix.Examples, only: [assert_error: 3, minimal: 1, objects: 0, round_trip: 1]
+  import Stix.Examples,
+    only: [
+      any_values: 0,
+      assert_error: 3,
+      assert_handles_any_value: 2,
+      minimal: 1,
+      objects: 0,
+      round_trip: 1
+    ]
 
   doctest Stix.V21.AttackPattern
   doctest Stix.V21.Campaign
@@ -73,16 +81,9 @@ defmodule Stix.V21.ObjectsTest do
         json = minimal(unquote(type))
         reference = %{"source_name" => "a", "url" => "http://a"}
 
-        for value <- [nil, true, 1, 1.5, "a", "", [], ["a"], [nil], [%{}], %{}, %{"a" => 1}] do
-          for {name, _presence, _type, _key} <- unquote(module).__properties__() do
-            name = Atom.to_string(name)
+        assert_handles_any_value(json, unquote(module))
 
-            case V21.decode(Map.put(json, name, value)) do
-              {:ok, object} -> assert Map.fetch!(round_trip(object), name) == value
-              {:error, %Error{path: path}} -> assert path != []
-            end
-          end
-
+        for value <- any_values() do
           for name <- ["source_name", "url", "hashes", "description", "external_id"] do
             references = [Map.put(reference, name, value)]
             result = V21.decode(Map.put(json, "external_references", references))

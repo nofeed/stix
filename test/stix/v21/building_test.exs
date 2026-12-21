@@ -421,11 +421,11 @@ defmodule Stix.V21.BuildingTest do
     end
 
     test "defanged is allowed on unsupported objects, which include cyber-observables" do
-      file = [type: "file", id: "file--#{@uuid}", custom: %{"defanged" => true}]
-      assert {:ok, object} = Unsupported.new(file)
+      mutex = [type: "mutex", id: "mutex--#{@uuid}", custom: %{"defanged" => true}]
+      assert {:ok, object} = Unsupported.new(mutex)
       assert Vocabulary.non_suggested(object) == []
 
-      severity = Keyword.put(file, :custom, %{"severity" => 1})
+      severity = Keyword.put(mutex, :custom, %{"severity" => 1})
 
       assert {:error, %Error{reason: :reserved, path: ["custom", "severity"]}} =
                Unsupported.new(severity)

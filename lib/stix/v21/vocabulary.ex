@@ -7,7 +7,6 @@ defmodule Stix.V21.Vocabulary do
   """
 
   alias Stix.{Error, Timestamp}
-  alias Stix.V21.{MarkingDefinition, Schema}
 
   @doc """
   Returns the suggested values of a vocabulary. Raises if there is none by that name.
@@ -17,7 +16,7 @@ defmodule Stix.V21.Vocabulary do
   | `attack-motivation-ov` | intrusion set, threat actor: `primary_motivation`, `secondary_motivations`; threat actor: `personal_motivations` |
   | `attack-resource-level-ov` | intrusion set, threat actor: `resource_level` |
   | `definition_type` (the specification gives it no name) | marking definition: `definition_type` |
-  | `hash-algorithm-ov` | external reference: names in `hashes` |
+  | `hash-algorithm-ov` | external reference, file: names in `hashes` |
   | `identity-class-ov` | identity: `identity_class` |
   | `implementation-language-ov` | malware: `implementation_languages` |
   | `indicator-type-ov` | indicator: `indicator_types` |
@@ -173,6 +172,9 @@ defmodule Stix.V21.Vocabulary do
     * The published name of a TLP 1.0 marking that has no `name`, as in
       `{["name"], "TLP:WHITE"}`.
 
+    * The `id` of a cyber-observable if it is a UUIDv5 other than the one that
+      its content gives, as in `{["id"], "url--..."}`.
+
       iex> {:ok, identity} = Stix.V21.Identity.new(name: "ACME", sectors: ["energy", "space"])
       iex> Stix.V21.Vocabulary.non_suggested(identity)
       [{["sectors", 1], "space"}]
@@ -180,7 +182,7 @@ defmodule Stix.V21.Vocabulary do
   @spec non_suggested(Stix.V21.t()) :: [{Error.path(), String.t()}]
   def non_suggested(%module{} = struct) do
     reserved =
-      for name <- Schema.reserved(module),
+      for name <- module.__reserved__(),
           is_map_key(struct.custom, name),
           do: {["custom", name], name}
 
@@ -191,15 +193,8 @@ defmodule Stix.V21.Vocabulary do
           {path, term} <- walk(type, value),
           do: {[key | path], term}
 
-    terms ++ missing_name(struct) ++ reserved
+    terms ++ module.deviations(struct) ++ reserved
   end
-
-  defp missing_name(%{type: "marking-definition"} = marking) do
-    name = MarkingDefinition.missing_name(marking)
-    if name, do: [{["name"], name}], else: []
-  end
-
-  defp missing_name(_struct), do: []
 
   defp walk({:open_vocab, name}, term), do: if(term in values(name), do: [], else: [{[], term}])
   defp walk({:struct, _module}, struct), do: non_suggested(struct)

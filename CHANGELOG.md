@@ -6,6 +6,33 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+### Breaking
+
+These types no longer decode to `Stix.V21.Unsupported`, but to their own struct, and are fully
+validated: `domain-name`, `email-addr`, `file`, `ipv4-addr`, `ipv6-addr` and `url`.
+
+- Their properties are fields of the struct, such as `address.value`, instead of keys of
+  `custom`. That includes `defanged`.
+- Invalid ones are errors, which make a bundle invalid unless it is decoded with
+  `mode: :partial`.
+- `Stix.V21.Unsupported.new/1` rejects these types.
+
+### Added
+
+- The cyber-observables above, as `Stix.V21.DomainName`, `Stix.V21.EmailAddr`, `Stix.V21.File`,
+  `Stix.V21.IPv4Addr`, `Stix.V21.IPv6Addr` and `Stix.V21.URL`.
+- Building them computes their identifier from their content, as a UUIDv5, so the same content
+  always gets the same one. Building with another UUIDv5 is an error. Decoding keeps it, and
+  `Stix.V21.Vocabulary.non_suggested/1` lists it.
+- Observables with `defanged: true` can have any text as their `value`, such as
+  `hxxps://example[.]com`.
+- `Stix.Pattern.parse/1` parses patterns made of `=` comparisons with text, `AND` and `OR`. The
+  rest of the language is the error `{:unsupported, :until_1_0}`. `Stix.Pattern.encode/1` writes
+  them back as text.
+- `Stix.Error` has a `position`, which is only set for errors in patterns.
+
 ## [0.2.1] - 2026-12-20
 
 ### Fixed
@@ -76,7 +103,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/nofeed/stix/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/nofeed/stix/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/nofeed/stix/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nofeed/stix/releases/tag/v0.1.0

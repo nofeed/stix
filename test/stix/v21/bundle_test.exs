@@ -1,7 +1,8 @@
 defmodule Stix.V21.BundleTest do
   use ExUnit.Case, async: true
 
-  import Stix.Examples, only: [assert_error: 3, minimal: 1, objects: 0, round_trip: 1]
+  import Stix.Examples,
+    only: [assert_error: 3, minimal: 1, objects: 0, observables: 0, round_trip: 1]
 
   doctest Stix.V21
   doctest Stix.V21.Bundle
@@ -180,7 +181,7 @@ defmodule Stix.V21.BundleTest do
           module != Stix.Gadget,
           do: type
 
-    objects = for {type, _module, _specific} <- objects(), do: type
+    objects = for {type, _module, _specific} <- objects() ++ observables(), do: type
     assert Enum.sort(types) == Enum.sort(["bundle", "marking-definition" | objects])
 
     for type <- types do
