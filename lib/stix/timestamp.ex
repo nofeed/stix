@@ -80,21 +80,20 @@ defmodule Stix.Timestamp do
   """
   @spec compare(t(), t()) :: :lt | :eq | :gt
   def compare(%__MODULE__{} = a, %__MODULE__{} = b) do
-    # Fixed-width UTC text sorts chronologically.
     cond do
-      a.seconds < b.seconds -> :lt
-      a.seconds > b.seconds -> :gt
-      true -> compare_fractions(a.fraction, b.fraction)
+      instant(a) < instant(b) -> :lt
+      instant(a) > instant(b) -> :gt
+      true -> :eq
     end
   end
 
-  # As if the shorter one had zeros at its end.
-  defp compare_fractions(same, same), do: :eq
-  defp compare_fractions(<<d, a::binary>>, <<d, b::binary>>), do: compare_fractions(a, b)
-  defp compare_fractions("", <<?0, b::binary>>), do: compare_fractions("", b)
-  defp compare_fractions(<<?0, a::binary>>, ""), do: compare_fractions(a, "")
-  defp compare_fractions(a, b) when a < b, do: :lt
-  defp compare_fractions(_a, _b), do: :gt
+  @doc false
+  # A term that compares as the instant does: fixed-width UTC text sorts
+  # chronologically, and the fraction without its trailing zeros sorts as a
+  # decimal does.
+  @spec instant(t()) :: {String.t(), String.t()}
+  def instant(%__MODULE__{seconds: seconds, fraction: fraction}),
+    do: {seconds, String.trim_trailing(fraction, "0")}
 
   @doc false
   # Whether it has the precision that `created` and `modified` need.
