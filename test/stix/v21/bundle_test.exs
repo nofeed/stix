@@ -142,6 +142,14 @@ defmodule Stix.V21.BundleTest do
         end
       end
     end
+
+    test "raise when they are not a list" do
+      for decode <- [&Bundle.decode(@json, &1), &Stix.decode("{", &1)],
+          opts <- [%{}, nil, :partial] do
+        message = "expected the options to be a keyword list, got: #{inspect(opts)}"
+        assert_raise ArgumentError, message, fn -> decode.(opts) end
+      end
+    end
   end
 
   test "a bundle is not a STIX Object" do

@@ -133,6 +133,8 @@ defmodule Stix.PatternTest do
           "[x:a = '1'|",
           "[x:a = '1' |x:b = '2']",
           "[x:a = '1' AND|]",
+          "[|NOT x:a = '1']",
+          "[|NOT NOT EXISTS x:a]",
           "[x:a = '1'] |[x:b = '2']",
           "[x:a = '1'] OR|",
           "[x:a = '1'] |x",
@@ -241,6 +243,32 @@ defmodule Stix.PatternTest do
   end
 
   defp left([first | rest], tag), do: Enum.reduce(rest, first, &{tag, &2, &1})
+
+  test "encoding rejects anything else that is not a pattern, naming the part" do
+    valid = {:compare, {"file", ["a"]}, :eq, "a"}
+
+    for {pattern, message} <- [
+          {{:observation, {:observation, valid}}, "comparison {:observation,"},
+          {valid, "observation {:compare,"},
+          {{:and, {:observation, valid}, valid}, "observation {:compare,"},
+          {{:observation, {:or, valid, {:observation, valid}}}, "comparison {:observation,"},
+          {{:xor, {:observation, valid}, {:observation, valid}}, "observation {:xor,"},
+          {{:observation, {:compare, {"file", []}, :eq, "a"}}, "path []"},
+          {{:observation, {:compare, {"file", "a"}, :eq, "a"}}, ~s(path "a")},
+          {{:observation, {:compare, {"file", ["a" | "b"]}, :eq, "a"}}, ~s(path ["a" | "b"])},
+          {{:observation, {:compare, {"file", ["a"]}, :ne, "a"}}, "operator :ne"},
+          {{:observation, {:compare, {"file", ["a"]}, :eq, 1}}, "value 1"},
+          {{:observation, {:compare, {"file", ["a"]}, :eq, <<255>>}}, "value <<255>>"},
+          {{:observation, {:compare, {"file", [<<255>>]}, :eq, "a"}}, "property name <<255>>"},
+          {{:observation, {:compare, {"file", [:a]}, :eq, "a"}}, "property name :a"},
+          {{:observation, {:compare, {:file, ["a"]}, :eq, "a"}}, "object type :file"},
+          {{:observation, {:compare, "file:a", :eq, "a"}}, "comparison {:compare,"},
+          {nil, "observation nil"}
+        ] do
+      error = assert_raise ArgumentError, fn -> Pattern.encode(pattern) end
+      assert error.message =~ "a pattern cannot hold the " <> message
+    end
+  end
 
   property "parsing reads back what encoding writes" do
     name = one_of([member_of(~w(a b_1 AND x-y)), string(:utf8)])

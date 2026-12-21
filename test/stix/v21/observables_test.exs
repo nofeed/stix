@@ -198,6 +198,10 @@ defmodule Stix.V21.ObservablesTest do
              [
                @long,
                String.duplicate("é", 60) <> ".example",
+               "col·legi.cat",
+               "·.example",
+               "می\u200Cخواهم.example",
+               "क्\u200Dष.example",
                "#{@long}.#{@long}.#{@long}.#{String.duplicate("a", 61)}."
              ],
            ~w(. a..b .a a.. a,b http://a a/b a:1 a[.]b) ++

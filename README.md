@@ -147,10 +147,14 @@ Invalid ones are now errors. Use the `:partial` mode to leave them out of a bund
 
 ## Roadmap
 
-- **0.4**: extension definitions, and validation of custom properties against them; custom object
-  types as structs.
-- **0.5**: the remaining domain and cyber-observable objects, and language content.
-- **1.0**: the whole patterning language with evaluation, and a full conformance run.
+- **0.4**: extension definitions and validation of custom properties against them, custom object
+  types as structs, and checking an indicator's pattern when building it.
+- **0.5**: the remaining domain objects, and language content.
+- **0.6**: the remaining cyber-observables and their extensions.
+- **0.7**: the whole pattern grammar, with semantic checks.
+- **0.8**: streaming decoding, and a full conformance run.
+- **0.9**: release candidate.
+- **1.0**.
 
 TAXII is out of scope.
 

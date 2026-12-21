@@ -30,8 +30,8 @@ defmodule Stix.V21.GranularMarking do
   def check_selectors(object, markings) do
     case Schema.encode(object) do
       {:ok, text} -> check_json(text, markings)
-      # This says which value cannot be encoded.
-      {:error, _error} -> Schema.check_json_values(object)
+      # This says which value cannot be encoded, when it is a JSON value.
+      {:error, error} -> with :ok <- Schema.check_json_values(object), do: {:error, error}
     end
   end
 
