@@ -6,6 +6,7 @@ defmodule Stix.Generators do
   import StreamData
 
   alias Stix.Timestamp
+  alias Stix.V21.ObjectTypes
 
   # Pairs that must be in chronological order, as {earlier, later}.
   @ordered [
@@ -63,7 +64,7 @@ defmodule Stix.Generators do
 
     with_type =
       map(
-        {member_of(Stix.V21.ObjectTypes.extension_types()), map_of(custom_name(), json_value())},
+        tuple({member_of(ObjectTypes.extension_types()), map_of(custom_name(), json_value())}),
         fn {type, properties} -> Map.put(properties, "extension_type", type) end
       )
 
@@ -105,7 +106,8 @@ defmodule Stix.Generators do
   end
 
   defp text, do: string(:utf8, max_length: 20)
-  defp custom_name, do: map(string(?a..?z, min_length: 1, max_length: 10), &("x_" <> &1))
+  # Without the suffixes that need values of their own kind, such as _ref.
+  defp custom_name, do: map(string(?a..?z, min_length: 1, max_length: 10), &"x_#{&1}_v")
 
   @spec json_value() :: StreamData.t(term())
   def json_value do

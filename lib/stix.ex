@@ -32,8 +32,7 @@ defmodule Stix do
   the size of the input. Limit the size of what comes from the network first.
   """
   @spec decode(String.t()) :: {:ok, object()} | {:error, Error.t()}
-  def decode(json) when is_binary(json),
-    do: with({:ok, value} <- parse(json), do: V21.decode(value))
+  def decode(json) when is_binary(json), do: decode(json, [])
 
   @doc """
   Decodes JSON, with the option `:mode`.
@@ -57,22 +56,27 @@ defmodule Stix do
           | {:ok, V21.Bundle.t(), [{non_neg_integer(), Error.t()}]}
           | {:error, Error.t()}
   def decode(json, opts) when is_binary(json) do
-    opts = V21.Bundle.options!(opts, mode: :strict, extension_definitions: [])
+    checked = V21.Bundle.options!(opts, V21.Bundle.decode_options())
 
     with {:ok, value} <- parse(json) do
-      case {opts[:mode], value} do
+      case {checked[:mode], value} do
         # A bundle's own extension definitions must not win over those given.
         {:strict, %{"type" => "bundle"}} ->
           V21.Bundle.decode(value, opts)
 
         {:strict, value} ->
-          with {:ok, object} <- V21.decode(value),
-               do: V21.Bundle.check_extensions(object, opts[:extension_definitions])
+          decode_object(value, checked)
 
         {:partial, value} ->
           V21.Bundle.decode(value, opts)
       end
     end
+  end
+
+  defp decode_object(value, checked) do
+    with {:ok, value} <- V21.CustomObject.decode_custom(value, checked[:types]),
+         {:ok, object} <- V21.decode(value),
+         do: V21.Bundle.check_extensions(object, checked[:extension_definitions])
   end
 
   defp parse(json) do

@@ -134,7 +134,7 @@ defmodule Stix.V21.BundleTest do
 
     test "raise when they are unknown, also if the data is invalid" do
       for decode <- [&Bundle.decode(@json, &1), &Stix.decode("{", &1)] do
-        assert_raise ArgumentError, ~r/unknown keys \[:types\]/, fn -> decode.(types: []) end
+        assert_raise ArgumentError, ~r/unknown keys \[:kinds\]/, fn -> decode.(kinds: []) end
 
         for mode <- [:other, nil, "partial"] do
           message = "expected :mode to be :strict or :partial, got: #{inspect(mode)}"
@@ -186,7 +186,7 @@ defmodule Stix.V21.BundleTest do
       for module <- modules,
           Code.ensure_loaded?(module) and function_exported?(module, :__properties__, 0),
           {:type, :required, {:const, type}, _key} <- module.__properties__(),
-          module != Stix.Gadget,
+          module != Stix.Gadget and not V21.CustomObject.custom?(module),
           do: type
 
     objects = for {type, _module, _specific} <- objects() ++ observables(), do: type

@@ -9,7 +9,7 @@ defmodule Stix.V21.Bundle do
   """
 
   alias Stix.Error
-  alias Stix.V21.{ExtensionDefinition, Property, Schema}
+  alias Stix.V21.{CustomObject, ExtensionDefinition, Property, Schema}
 
   use Schema,
     required: [type: {:const, "bundle"}, id: {:identifier, {:only, ["bundle"]}}],
@@ -40,11 +40,27 @@ defmodule Stix.V21.Bundle do
   them; see `decode/2` for others.
   """
   @impl true
-  def decode(value), do: decode_checked(value, [])
+  def decode(value), do: decode(value, [])
 
-  defp decode_checked(value, given) do
-    with {:ok, bundle} <- Schema.decode(__MODULE__, value), do: check_extensions(bundle, given)
+  defp decode_checked(value, given, by_type) do
+    with {:ok, value} <- decode_custom(value, by_type),
+         {:ok, bundle} <- Schema.decode(__MODULE__, value),
+         do: check_extensions(bundle, given)
   end
+
+  # Objects of custom types are decoded first, because decoding the bundle only
+  # knows the types that STIX defines.
+  defp decode_custom(%{"objects" => [_ | _] = objects} = map, by_type)
+       when map_size(by_type) > 0 and is_integer(length(objects)) do
+    indexed = Enum.with_index(objects, &{&2, &1})
+
+    case Property.collect(indexed, &CustomObject.decode_custom(&1, by_type)) do
+      {:ok, objects} -> {:ok, %{map | "objects" => objects}}
+      {:error, error} -> Error.at(error, "objects")
+    end
+  end
+
+  defp decode_custom(value, _by_type), do: {:ok, value}
 
   @doc """
   Decodes a bundle, with the option `:mode`.
@@ -79,12 +95,12 @@ defmodule Stix.V21.Bundle do
   @spec decode(term(), mode: :strict | :partial, extension_definitions: [ExtensionDefinition.t()]) ::
           {:ok, t()} | {:ok, t(), [{non_neg_integer(), Error.t()}]} | {:error, Error.t()}
   def decode(value, opts) do
-    opts = options!(opts, mode: :strict, extension_definitions: [])
-    given = opts[:extension_definitions]
+    opts = options!(opts, decode_options())
+    {given, by_type} = {opts[:extension_definitions], opts[:types]}
 
     case opts[:mode] do
-      :strict -> decode_checked(value, given)
-      :partial -> decode_partial(value, given)
+      :strict -> decode_checked(value, given, by_type)
+      :partial -> decode_partial(value, given, by_type)
     end
   end
 
@@ -94,24 +110,37 @@ defmodule Stix.V21.Bundle do
   def options!(opts, _defaults) when not is_list(opts),
     do: raise(ArgumentError, "expected the options to be a keyword list, got: #{inspect(opts)}")
 
-  def options!(opts, defaults) do
-    opts = Keyword.validate!(opts, defaults)
-    Enum.each(opts, &check_option/1)
-    opts
+  def options!(opts, defaults), do: opts |> Keyword.validate!(defaults) |> Enum.map(&option!/1)
+
+  @doc false
+  # The options of decoding, with their defaults.
+  @spec decode_options() :: keyword()
+  def decode_options do
+    [
+      mode: :strict,
+      extension_definitions: [],
+      types: Application.get_env(:stix, :custom_types, [])
+    ]
   end
 
-  defp check_option({:mode, mode}) when mode in [:strict, :partial], do: :ok
+  defp option!({:mode, mode} = option) when mode in [:strict, :partial], do: option
 
-  defp check_option({:mode, mode}),
+  defp option!({:mode, mode}),
     do: raise(ArgumentError, "expected :mode to be :strict or :partial, got: #{inspect(mode)}")
 
-  defp check_option({:extension_definitions, given}) do
-    unless is_list(given) and Enum.all?(given, &is_struct(&1, ExtensionDefinition)) do
-      raise ArgumentError,
-            "expected :extension_definitions to be a list of Stix.V21.ExtensionDefinition, " <>
-              "got: #{inspect(given)}"
-    end
+  defp option!({:extension_definitions, given} = option) do
+    if is_list(given) and Enum.all?(given, &is_struct(&1, ExtensionDefinition)),
+      do: option,
+      else:
+        raise(
+          ArgumentError,
+          "expected :extension_definitions to be a list of Stix.V21.ExtensionDefinition, " <>
+            "got: #{inspect(given)}"
+        )
   end
+
+  # Custom types become a map from each type to its module.
+  defp option!({:types, modules}), do: {:types, CustomObject.by_type!(modules)}
 
   @doc false
   # The extension definitions that apply to a decoded value: those of a bundle's
@@ -141,17 +170,18 @@ defmodule Stix.V21.Bundle do
     with :ok <- ExtensionDefinition.check_usage(object, definitions), do: {:ok, object}
   end
 
-  defp decode_partial(%__MODULE__{} = bundle, given) do
-    with {:ok, map} <- Schema.checked_map(bundle), do: decode_partial(map, given)
+  defp decode_partial(%__MODULE__{} = bundle, given, by_type) do
+    with {:ok, map} <- Schema.checked_map(bundle), do: decode_partial(map, given, by_type)
   end
 
   # `length/1` fails the guard for what is not a proper list.
-  defp decode_partial(%{"objects" => [_ | _] = objects} = map, given)
+  defp decode_partial(%{"objects" => [_ | _] = objects} = map, given, by_type)
        when is_integer(length(objects)) do
     with {:ok, bundle} <- map |> Map.delete("objects") |> decode() do
       # Without the bundle's custom properties, which are already checked.
       alone = %{"type" => "bundle", "id" => bundle.id}
-      results = Enum.map(objects, &Schema.decode(__MODULE__, Map.put(alone, "objects", [&1])))
+
+      results = Enum.map(objects, &decode_one(Map.put(alone, "objects", [&1]), by_type))
 
       # The definitions among the valid objects apply to all of them.
       decoded = for {:ok, %{objects: [object]}} <- results, do: object
@@ -170,8 +200,12 @@ defmodule Stix.V21.Bundle do
     end
   end
 
-  defp decode_partial(value, given),
-    do: with({:ok, bundle} <- decode_checked(value, given), do: {:ok, bundle, []})
+  defp decode_partial(value, given, by_type),
+    do: with({:ok, bundle} <- decode_checked(value, given, by_type), do: {:ok, bundle, []})
+
+  defp decode_one(bundle, by_type) do
+    with {:ok, bundle} <- decode_custom(bundle, by_type), do: Schema.decode(__MODULE__, bundle)
+  end
 
   @impl true
   def validate(%__MODULE__{objects: objects}) do

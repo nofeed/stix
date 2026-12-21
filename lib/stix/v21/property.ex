@@ -83,10 +83,7 @@ defmodule Stix.V21.Property do
           do: {key, {key, module, Map.fetch!(value, key)}}
 
     with {:ok, value} <- cast(:extensions, value),
-         {:ok, structs} <-
-           collect(predefined, fn {key, module, extension} ->
-             with {:ok, struct} <- module.decode(extension), do: {:ok, {key, struct}}
-           end),
+         {:ok, structs} <- collect(predefined, &decode_extension/1),
          do: {:ok, Map.merge(value, Map.new(structs))}
   end
 
@@ -118,6 +115,9 @@ defmodule Stix.V21.Property do
   def cast(type, value) do
     if valid?(type, value), do: {:ok, value}, else: Error.new({:expected, type})
   end
+
+  defp decode_extension({key, module, extension}),
+    do: with({:ok, struct} <- module.decode(extension), do: {:ok, {key, struct}})
 
   defp cast_map(_type, value) when value == %{}, do: Error.new(:empty)
 

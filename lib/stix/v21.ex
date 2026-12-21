@@ -11,6 +11,7 @@ defmodule Stix.V21 do
     AttackPattern,
     Bundle,
     Campaign,
+    CustomObject,
     DomainName,
     EmailAddr,
     ExtensionDefinition,
@@ -81,16 +82,20 @@ defmodule Stix.V21 do
   @doc """
   Validates decoded JSON into the struct for its type.
 
-  Types that are not modelled yet become `Stix.V21.Unsupported`. Also takes a
-  struct, to validate it again after updating it directly.
+  Types that are not modelled yet become `Stix.V21.Unsupported`: custom types
+  only have structs of their own through `Stix.decode/2` and
+  `Stix.V21.Bundle.decode/2` (see `Stix.V21.CustomObject`). Also takes a struct,
+  to validate it again after updating it directly.
 
       iex> {:error, error} = Stix.V21.decode(%{"id" => "identity--1"})
       iex> {error.reason, error.path}
       {:required, ["type"]}
   """
   @spec decode(term()) :: {:ok, t()} | {:error, Error.t()}
-  def decode(%_{} = struct) do
-    with {:ok, map} <- Schema.checked_map(struct), do: decode(map)
+  def decode(%module{} = struct) do
+    if CustomObject.custom?(module),
+      do: module.decode(struct),
+      else: with({:ok, map} <- Schema.checked_map(struct), do: decode(map))
   end
 
   for {type, module} <- @modules do

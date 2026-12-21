@@ -18,7 +18,7 @@ defmodule Stix.V21.ExtensionDefinition do
   """
 
   alias Stix.Error
-  alias Stix.V21.ObjectTypes
+  alias Stix.V21.{MarkingDefinition, ObjectTypes}
 
   use Stix.V21.Object,
     type: "extension-definition",
@@ -40,7 +40,7 @@ defmodule Stix.V21.ExtensionDefinition do
   # published TLP 2.0 extension is always known.
   @spec definitions([term()], [t()]) :: %{String.t() => t()}
   def definitions(objects, given) do
-    published = [Stix.V21.MarkingDefinition.tlp_extension_definition()]
+    published = [MarkingDefinition.tlp_extension_definition()]
 
     for %__MODULE__{} = definition <- published ++ objects ++ given,
         into: %{},
