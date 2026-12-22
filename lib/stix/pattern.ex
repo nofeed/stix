@@ -111,6 +111,77 @@ defmodule Stix.Pattern do
   @spec encode(t()) :: String.t()
   def encode(pattern), do: pattern |> expression(:observation) |> IO.iodata_to_binary()
 
+  @doc """
+  Returns the object type, path and value of every `=` comparison in a parsed
+  pattern, with `true` when the comparison is partial.
+
+  A comparison is partial when the pattern joins it to another one by `AND`, so
+  that it may be harmless alone. `OR` leaves both sides whole:
+
+      iex> {:ok, pattern} = Stix.Pattern.parse("[domain-name:value = 'a.example'] AND [file:name = 'x']")
+      iex> Stix.Pattern.values(pattern)
+      [{"domain-name", ["value"], "a.example", true}, {"file", ["name"], "x", true}]
+
+      iex> {:ok, pattern} = Stix.Pattern.parse("[ipv4-addr:value = '192.0.2.1'] OR [ipv4-addr:value = '192.0.2.2']")
+      iex> Stix.Pattern.values(pattern)
+      [{"ipv4-addr", ["value"], "192.0.2.1", false}, {"ipv4-addr", ["value"], "192.0.2.2", false}]
+
+  Comparisons joined by `AND` inside one pair of brackets, all on `file`, are
+  about the same file, so they stay whole:
+
+      iex> {:ok, pattern} = Stix.Pattern.parse("[file:hashes.MD5 = '79054025255fb1a26e4bc422aef54eb4' AND file:name = 'x']")
+      iex> Stix.Pattern.values(pattern)
+      [{"file", ["hashes", "MD5"], "79054025255fb1a26e4bc422aef54eb4", false}, {"file", ["name"], "x", false}]
+
+      iex> {:ok, pattern} = Stix.Pattern.parse(
+      ...>   "[(file:name = 'a' AND file:size = 'b') OR url:value = 'c'] AND [url:value = 'd'] OR [url:value = 'c']"
+      ...> )
+      iex> Stix.Pattern.values(pattern)
+      [
+        {"file", ["name"], "a", true},
+        {"file", ["size"], "b", true},
+        {"url", ["value"], "c", false},
+        {"url", ["value"], "d", true}
+      ]
+
+  Each object type, path and value is listed once, in the order it first appears,
+  and whole if it is whole anywhere in the pattern.
+  """
+  @spec values(t()) :: [{object_type :: String.t(), path(), String.t(), partial? :: boolean()}]
+  def values(pattern) do
+    found = pattern |> found(:observations, []) |> Enum.reverse()
+    whole = for {type, path, value, false} <- found, into: MapSet.new(), do: {type, path, value}
+
+    found
+    |> Enum.map(fn {type, path, value, partial?} ->
+      {type, path, value, partial? and not MapSet.member?(whole, {type, path, value})}
+    end)
+    |> Enum.uniq()
+  end
+
+  # The state starts as :observations, and is :comparisons inside brackets with
+  # only ORs above. The first AND above a comparison makes it :partial, or :whole
+  # for an AND inside brackets whose comparisons are all on file.
+  defp found({:observation, comparison}, :observations, acc),
+    do: found(comparison, :comparisons, acc)
+
+  defp found({:observation, comparison}, state, acc), do: found(comparison, state, acc)
+
+  defp found({:compare, {type, path}, :eq, value}, state, acc),
+    do: [{type, path, value, state == :partial} | acc]
+
+  defp found({tag, left, right} = operation, state, acc) do
+    state = if tag == :and, do: anded(operation, state), else: state
+    found(right, state, found(left, state, acc))
+  end
+
+  defp anded(_operation, :observations), do: :partial
+  defp anded(operation, :comparisons), do: if(file?(operation), do: :whole, else: :partial)
+  defp anded(_operation, decided), do: decided
+
+  defp file?({:compare, {type, _path}, :eq, _value}), do: type == "file"
+  defp file?({_tag, left, right}), do: file?(left) and file?(right)
+
   # The level says which of observations or comparisons the tree is joining.
   defp expression({:and, left, right}, level),
     do: [grouped(left, [:or], level), " AND ", grouped(right, [:or, :and], level)]

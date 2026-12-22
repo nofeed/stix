@@ -338,4 +338,124 @@ defmodule Stix.PatternTest do
       assert pattern |> Pattern.encode() |> Pattern.parse() == {:ok, pattern}
     end
   end
+
+  describe "values/1" do
+    defp values(text) do
+      {:ok, pattern} = Pattern.parse(text)
+      Pattern.values(pattern)
+    end
+
+    test "AND makes comparisons partial, inside and between the brackets, and OR keeps them whole" do
+      assert values("[url:value = 'a' AND url:value = 'b']") ==
+               [{"url", ["value"], "a", true}, {"url", ["value"], "b", true}]
+
+      assert values("[url:value = 'a' OR url:value = 'b'] AND [x:y = 'c']") ==
+               [
+                 {"url", ["value"], "a", true},
+                 {"url", ["value"], "b", true},
+                 {"x", ["y"], "c", true}
+               ]
+
+      assert values("[url:value = 'a' AND url:value = 'b'] OR [x:y = 'c' OR x:y = 'd']") ==
+               [
+                 {"url", ["value"], "a", true},
+                 {"url", ["value"], "b", true},
+                 {"x", ["y"], "c", false},
+                 {"x", ["y"], "d", false}
+               ]
+    end
+
+    test "an AND inside brackets that joins only file comparisons keeps them whole" do
+      whole = [{"file", ["name"], "a", false}, {"file", ["hashes", "MD5"], "b", false}]
+
+      assert values("[file:name = 'a' AND file:hashes.MD5 = 'b']") == whole
+
+      assert values("[(file:name = 'a' AND file:hashes.MD5 = 'b') OR url:value = 'c']") ==
+               whole ++ [{"url", ["value"], "c", false}]
+
+      assert values("[url:value = 'c' OR file:name = 'a' AND file:hashes.MD5 = 'b']") ==
+               [{"url", ["value"], "c", false} | whole]
+
+      assert values("[file:name = 'a' AND (file:hashes.MD5 = 'b' OR file:size = 'c')]") ==
+               whole ++ [{"file", ["size"], "c", false}]
+    end
+
+    test "file comparisons are partial when the AND joins anything else" do
+      for text <- [
+            "[file:name = 'a'] AND [file:hashes.MD5 = 'b']",
+            "[file:name = 'a' AND url:value = 'b']",
+            "[(file:name = 'a' AND url:value = 'b') AND file:size = 'c']",
+            "[file:name = 'a' AND (url:value = 'b' OR file:size = 'c')]",
+            "[file:name = 'a' AND file:size = 'c'] AND [url:value = 'b']"
+          ] do
+        assert values(text) |> Enum.filter(&(elem(&1, 0) == "file")) |> Enum.all?(&elem(&1, 3)),
+               text
+      end
+    end
+
+    test "each object type, path and value is listed once, whole if it is whole anywhere" do
+      assert values("[url:value = 'a'] AND [url:value = 'a' AND x:y = 'b'] OR [x:y = 'b']") ==
+               [{"url", ["value"], "a", true}, {"x", ["y"], "b", false}]
+
+      assert values("[x:y = 'b'] OR [url:value = 'a'] AND [x:y = 'b']") ==
+               [{"x", ["y"], "b", false}, {"url", ["value"], "a", true}]
+
+      assert values("[x:y = 'a' AND x:z = 'a' AND url:y = 'a']") ==
+               [{"x", ["y"], "a", true}, {"x", ["z"], "a", true}, {"url", ["y"], "a", true}]
+    end
+
+    test "100,000 nested ANDs take linear time" do
+      file = {:compare, {"file", ["name"]}, :eq, "a"}
+      url = {:compare, {"url", ["value"]}, :eq, "b"}
+      nested = &Enum.reduce(1..100_000, &1, fn _, tree -> {:and, tree, file} end)
+
+      for {pattern, partial?} <- [
+            {{:observation, nested.(file)}, false},
+            {{:observation, nested.(url)}, true},
+            {nested.({:observation, file}), true}
+          ] do
+        {microseconds, result} = :timer.tc(Pattern, :values, [pattern])
+        assert [{_type, _path, _value, ^partial?} | _] = result
+        assert microseconds < 1_000_000
+      end
+    end
+
+    property "match a definition from the leaves up" do
+      comparison =
+        map(
+          {member_of(~w(file url)), member_of([["name"], ["value"]]), member_of(~w(a b))},
+          fn {type, path, value} -> {:compare, {type, path}, :eq, value} end
+        )
+
+      check all pattern <- joined(map(joined(comparison), &{:observation, &1})) do
+        found = leaves(pattern, :observations)
+        triple = &Tuple.delete_at(&1, 3)
+
+        expected =
+          found
+          |> Enum.uniq_by(triple)
+          |> Enum.map(fn entry ->
+            partial? =
+              found |> Enum.filter(&(triple.(&1) == triple.(entry))) |> Enum.all?(&elem(&1, 3))
+
+            put_elem(entry, 3, partial?)
+          end)
+
+        assert Pattern.values(pattern) == expected
+      end
+    end
+
+    # Each comparison, partial when an AND above it is between observations, or
+    # inside brackets over anything but file comparisons.
+    defp leaves({:observation, comparison}, :observations), do: leaves(comparison, :comparisons)
+    defp leaves({:compare, {type, path}, :eq, value}, _level), do: [{type, path, value, false}]
+
+    defp leaves({tag, left, right}, level) do
+      found = leaves(left, level) ++ leaves(right, level)
+
+      if tag == :and and (level == :observations or Enum.any?(found, &(elem(&1, 0) != "file"))),
+        do: Enum.map(found, &put_elem(&1, 3, true)),
+        else: found
+    end
+  end
 end
