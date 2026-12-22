@@ -71,6 +71,26 @@ defmodule Stix.Timestamp do
   end
 
   @doc """
+  Like `to_datetime/1`, with microsecond precision whatever the precision of
+  the text, as Ecto's `:utc_datetime_usec` needs. Digits after the sixth are
+  truncated.
+
+      iex> {:ok, timestamp} = Stix.Timestamp.parse("2016-01-20T12:31:12Z")
+      iex> Stix.Timestamp.to_datetime(timestamp, precision: :microsecond)
+      ~U[2016-01-20 12:31:12.000000Z]
+
+  Raises `ArgumentError` for any other option.
+  """
+  @spec to_datetime(t(), precision: :microsecond) :: DateTime.t()
+  def to_datetime(%__MODULE__{} = timestamp, precision: :microsecond) do
+    %DateTime{microsecond: {microsecond, _precision}} = datetime = to_datetime(timestamp)
+    %{datetime | microsecond: {microsecond, 6}}
+  end
+
+  def to_datetime(%__MODULE__{}, options),
+    do: raise(ArgumentError, "expected precision: :microsecond, got: #{inspect(options)}")
+
+  @doc """
   Compares two timestamps at full precision.
 
       iex> {:ok, a} = Stix.Timestamp.parse("2016-01-20T12:31:12Z")
