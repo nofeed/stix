@@ -48,6 +48,33 @@ defmodule Stix.V21.MarkingDefinitionTest do
       end
     end
 
+    test "strictest_tlp/1 orders the levels, with TLP 1.0 white as clear" do
+      id = &MarkingDefinition.tlp(&1, &2).id
+      order = ~w(clear green amber amber+strict red)
+
+      for {version, levels} <- @levels, level <- levels do
+        expected = if level == "white", do: "clear", else: level
+        assert MarkingDefinition.strictest_tlp([id.(version, level)]) == expected
+      end
+
+      for {version, levels} <- @levels,
+          {level, rank} <- Enum.with_index(order),
+          {other, other_rank} <- Enum.with_index(order),
+          level in levels or (version == "1.0" and level == "clear") do
+        mine = id.(version, if(level == "clear" and version == "1.0", do: "white", else: level))
+        refs = [@id, mine, id.("2.0", other), nil]
+        expected = Enum.at(order, max(rank, other_rank))
+        assert MarkingDefinition.strictest_tlp(refs) == expected
+        assert MarkingDefinition.strictest_tlp(Enum.reverse(refs)) == expected
+      end
+
+      assert MarkingDefinition.strictest_tlp([id.("1.0", "amber"), id.("2.0", "green")]) ==
+               "amber"
+
+      assert MarkingDefinition.strictest_tlp([]) == nil
+      assert MarkingDefinition.strictest_tlp([@id, 1, String.upcase(id.("2.0", "red"))]) == nil
+    end
+
     test "tlp/2 raises for other levels" do
       for {version, level} <- [{"1.0", "clear"}, {"2.0", "white"}, {"2.0", "GREEN"}] do
         assert_raise KeyError, fn -> MarkingDefinition.tlp(version, level) end

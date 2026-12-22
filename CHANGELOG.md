@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-22
+
+### Added
+
+- `Stix.Pattern.values/1` returns the object type, path and value of every `=` comparison in a
+  parsed pattern, with `true` when the comparison is partial: joined to another one by `AND`, so
+  that it may be harmless alone. Comparisons joined by `AND` inside one pair of brackets, all on
+  `file`, are about the same file and stay whole, and `OR` keeps both sides whole. Each object
+  type, path and value is listed once, whole if it is whole anywhere in the pattern.
+- `Stix.V21.MarkingDefinition.strictest_tlp/1` returns the strictest TLP level among
+  marking-definition ids, from `"clear"`, `"green"`, `"amber"`, `"amber+strict"` and `"red"`, or
+  `nil` when none is a published TLP marking. TLP 1.0 `white` is given as `"clear"`, and its other
+  levels as the TLP 2.0 level of the same name.
+
 ## [0.5.2] - 2026-12-22
 
 ### Added
@@ -246,7 +260,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/nofeed/stix/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/nofeed/stix/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/nofeed/stix/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/nofeed/stix/compare/v0.4.2...v0.5.0

@@ -51,6 +51,7 @@ defmodule Stix.V21.MarkingDefinition do
     {"2.0", "red"} => "marking-definition--e828b379-4e03-4974-9ac4-e53a884c97c1"
   }
   @tlp_by_id Map.new(@tlp, fn {tlp, id} -> {id, tlp} end)
+  @tlp_order ~w(clear green amber amber+strict red)
   @tlp_2_extension "extension-definition--60a3c5c5-0d10-413e-aab3-9e08dde9e88d"
 
   @doc """
@@ -69,6 +70,40 @@ defmodule Stix.V21.MarkingDefinition do
   """
   @spec tlp_level(term()) :: {String.t(), String.t()} | nil
   def tlp_level(id), do: Map.get(@tlp_by_id, id)
+
+  @doc """
+  Returns the strictest TLP level among marking-definition ids, or `nil` when
+  none is a published TLP marking.
+
+  The levels are those of TLP 2.0, from the least strict: `"clear"`, `"green"`,
+  `"amber"`, `"amber+strict"` and `"red"`. TLP 1.0 `white` is given as
+  `"clear"`, and its other levels as the TLP 2.0 level of the same name.
+
+      iex> Stix.V21.MarkingDefinition.strictest_tlp([
+      ...>   "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9",
+      ...>   "marking-definition--939a9414-2ddd-4d32-a0cd-375ea402b003",
+      ...>   "marking-definition--f88d31f6-486f-44da-b317-01333bde0b82"
+      ...> ])
+      "amber+strict"
+
+      iex> Stix.V21.MarkingDefinition.strictest_tlp(["marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"])
+      "clear"
+
+      iex> Stix.V21.MarkingDefinition.strictest_tlp(["marking-definition--4a0042fe-8b88-40fe-9600-dfa128ce6fbd"])
+      nil
+  """
+  @spec strictest_tlp([term()]) :: String.t() | nil
+  def strictest_tlp(refs) when is_list(refs) do
+    refs
+    |> Enum.flat_map(fn ref ->
+      case tlp_level(ref) do
+        {_version, "white"} -> ["clear"]
+        {_version, level} -> [level]
+        nil -> []
+      end
+    end)
+    |> Enum.max_by(&Enum.find_index(@tlp_order, fn level -> level == &1 end), fn -> nil end)
+  end
 
   @doc """
   Returns a published Traffic Light Protocol marking. Raises if there is none.
