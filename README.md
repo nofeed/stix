@@ -21,7 +21,7 @@ Add `stix` to the dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:stix, "~> 0.5.0"}
+    {:stix, "~> 0.5.1"}
   ]
 end
 ```
@@ -69,9 +69,10 @@ Objects are versioned as the specification describes:
 {:ok, revoked} = Stix.revoke(renamed)
 ```
 
-Sets of versions, received in any order and from several sources, merge into
-one list, and each object has one current version. A revoked version stays
-current:
+Sets of versions, received in any order, merge into one list, and each object
+has one current version. A revoked version stays current. These functions assume
+that every version comes from the object's producer, so check versions from
+several sources with `Stix.version_conflicts/1` first:
 
 ```elixir
 versions = Stix.merge_versions([malware, renamed], [revoked])
@@ -81,8 +82,8 @@ versions = Stix.merge_versions([malware, renamed], [revoked])
 ```
 
 `Stix.version_conflicts/1` lists what the specification forbids among versions,
-such as a version later than a revocation, or two versions with the same
-`modified` and different content.
+such as a version from another creator, a version later than a revocation, or
+two versions with the same `modified` and different content.
 
 Cyber-observables have no versions. Their identifier is computed from their content, so it is the
 same wherever they are built:

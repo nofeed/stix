@@ -53,6 +53,9 @@ defmodule Stix.VersionsTest do
   defp reverse(:gt), do: :lt
   defp reverse(:eq), do: :eq
 
+  @creator "identity--11b76a96-5d2b-45e0-8a5a-f6994f370731"
+  @other_creator "identity--22222222-2222-4222-8222-222222222222"
+
   describe "the latest version" do
     property "is the last of each chain, revoked or not, in any order" do
       check all {chains, shuffled} <- Generators.version_chains(),
@@ -92,6 +95,31 @@ defmodule Stix.VersionsTest do
       assert {:error, %Error{reason: :different_objects, path: ["id"]}} =
                Stix.latest_version([a, b])
     end
+
+    test "is an error if another creator revoked a version" do
+      {original, renamed} = versions_by(@creator)
+      forged = %{original | created_by_ref: @other_creator, revoked: true}
+      immutable = %Error{reason: :immutable, path: ["created_by_ref"]}
+
+      assert Stix.latest_version([original, renamed, forged]) == {:error, immutable}
+      assert {original.id, immutable} in Stix.version_conflicts([original, renamed, forged])
+    end
+
+    test "is an error if a later version has another created" do
+      {original, renamed} = versions_by(@creator)
+      {:ok, created} = Timestamp.parse("2020-01-01T00:00:00.000Z")
+      {:ok, modified} = Timestamp.parse("2999-01-01T00:00:00.000Z")
+      forged = %{renamed | created: created, modified: modified}
+      immutable = %Error{reason: :immutable, path: ["created"]}
+
+      assert Stix.latest_version([original, renamed, forged]) == {:error, immutable}
+      assert {original.id, immutable} in Stix.version_conflicts([original, renamed, forged])
+    end
+  end
+
+  defp versions_by(creator) do
+    original = Identity.new!(name: "ACME", created_by_ref: creator)
+    {original, Stix.new_version!(original, name: "ACME 2")}
   end
 
   # For each chain, a version with the `modified` of its first but other labels,
@@ -219,6 +247,23 @@ defmodule Stix.VersionsTest do
              )
 
       assert Stix.latest_version([between, first, identity]) == {:ok, first}
+    end
+
+    test "a revocation without modified is not compared with modified" do
+      json = fn properties ->
+        %{
+          "type" => "x-a",
+          "spec_version" => "2.1",
+          "id" => "x-a--11111111-1111-4111-8111-111111111111"
+        }
+        |> Map.merge(properties)
+        |> JSON.encode!()
+      end
+
+      {:ok, revoked} = Stix.decode(json.(%{"revoked" => true}))
+      {:ok, modified} = Stix.decode(json.(%{"modified" => "2020-01-01T00:00:00.000Z"}))
+
+      assert Stix.version_conflicts([revoked, modified]) == []
     end
 
     test "equal instants are one version" do
