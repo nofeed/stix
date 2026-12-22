@@ -103,10 +103,9 @@ defmodule Stix.PatternTest do
           "[x:a = |t'2014-01-13T07:03:17Z']",
           "[x:a|[0] = '1']",
           "[x:a|[*].b = '1']",
-          "[|(#{@a} OR #{@b}) AND #{@c}]",
-          "[#{@a} AND |(#{@b} OR #{@c})]",
-          "|([#{@a}])",
-          "[#{@a}] AND |([#{@b}] OR [#{@c}])",
+          "([#{@a}] OR [#{@b}]) |WITHIN 5 SECONDS",
+          "(([#{@a}]) |REPEATS 5 TIMES)",
+          "([#{@a}] |FOLLOWEDBY [#{@b}])",
           "[#{@a}] |FOLLOWEDBY [#{@b}]",
           "[#{@a}] AND [#{@b}] |WITHIN 5 SECONDS",
           "[#{@a}] |REPEATS 5 TIMES",
@@ -159,6 +158,66 @@ defmodule Stix.PatternTest do
 
     for {text, position} <- [{<<"[x:a = '1", 255, "']">>, 9}, {<<255>>, 0}] do
       assert {:error, %Error{reason: :invalid_pattern, position: ^position}} = Pattern.parse(text)
+    end
+  end
+
+  test "parentheses group, at both levels" do
+    obs = &{:observation, &1}
+
+    assert Pattern.parse(
+             "[ipv4-addr:value = '8.8.8.8'] OR ([ipv4-addr:value = '8.8.8.8'] AND [file:name = 'a'])"
+           ) ==
+             {:ok,
+              {:or, obs.({:compare, {"ipv4-addr", ["value"]}, :eq, "8.8.8.8"}),
+               {:and, obs.({:compare, {"ipv4-addr", ["value"]}, :eq, "8.8.8.8"}),
+                obs.({:compare, {"file", ["name"]}, :eq, "a"})}}}
+
+    for {text, tree} <- [
+          {"[(#{@a} OR #{@b}) AND #{@c}]", obs.({:and, {:or, a(), b()}, c()})},
+          {"[#{@a} AND (#{@b} OR #{@c})]", obs.({:and, a(), {:or, b(), c()}})},
+          {"[((#{@a})) AND ((#{@b}))]", obs.({:and, a(), b()})},
+          {"([#{@a}])", obs.(a())},
+          {"[#{@a}] AND ([#{@b}] OR [#{@c}])", {:and, obs.(a()), {:or, obs.(b()), obs.(c())}}},
+          {"(([#{@a}] OR [#{@b}])) AND [#{@c}]", {:and, {:or, obs.(a()), obs.(b())}, obs.(c())}},
+          {"([(#{@a})])", obs.(a())}
+        ] do
+      assert Pattern.parse(text) == {:ok, tree}
+    end
+  end
+
+  test "parentheses that are empty, unclosed or unopened are syntax errors" do
+    for marked <- [
+          "(|)",
+          "[(|)]",
+          "[#{@a}] AND (|)",
+          "([#{@a}]|",
+          "(([#{@a}])|",
+          "[(#{@a}|]",
+          "[(#{@a} OR #{@b}|]",
+          "[#{@a}]|)",
+          "([#{@a}])|)",
+          "[#{@a}|)]",
+          "[(#{@a})|)]",
+          "|)[#{@a}]",
+          "[|)#{@a}]"
+        ] do
+      assert_position(marked, :invalid_pattern)
+    end
+  end
+
+  test "100,000 nested parentheses parse in linear time" do
+    depth = 100_000
+    nested = &(String.duplicate("(", depth) <> &1 <> String.duplicate(")", depth))
+
+    for {text, expected} <- [
+          {nested.("[#{@a}]"), {:ok, {:observation, a()}}},
+          {"[" <> nested.(@a) <> "]", {:ok, {:observation, a()}}},
+          {nested.("[#{@a}]") <> ")",
+           {:error, %Error{reason: :invalid_pattern, position: byte_size(nested.("[#{@a}]"))}}}
+        ] do
+      {microseconds, result} = :timer.tc(Pattern, :parse, [text])
+      assert result == expected
+      assert microseconds < 1_000_000
     end
   end
 
@@ -234,15 +293,10 @@ defmodule Stix.PatternTest do
     end
   end
 
-  # Patterns as `parse/1` returns them: OR of ANDs, each grouped from the left.
+  # Any tree of AND and OR, which encoding writes with parentheses where needed.
   defp joined(operand) do
-    map(
-      list_of(list_of(operand, min_length: 1, max_length: 3), min_length: 1, max_length: 3),
-      fn alternatives -> alternatives |> Enum.map(&left(&1, :and)) |> left(:or) end
-    )
+    tree(operand, fn child -> map({member_of([:and, :or]), child, child}, & &1) end)
   end
-
-  defp left([first | rest], tag), do: Enum.reduce(rest, first, &{tag, &2, &1})
 
   test "encoding rejects anything else that is not a pattern, naming the part" do
     valid = {:compare, {"file", ["a"]}, :eq, "a"}
