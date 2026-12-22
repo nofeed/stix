@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-22
+
+### Changed
+
+- `Stix.latest_version/1` returns an `:immutable` error at `created` or `created_by_ref` when the
+  versions differ in it, as it does for different ids. Before, a copy with another
+  `created_by_ref` that was revoked, or with another `created` and a later `modified`, was chosen.
+  `Stix.latest_versions/1` and `Stix.merge_versions/2` still accept such versions, and their docs
+  say to check versions from several sources with `Stix.version_conflicts/1` first.
+- `Stix.version_conflicts/1` no longer reports `:revoked` for a revoked version without a
+  `modified`: only revocations that have one are compared with later versions.
+
+### Fixed
+
+- Merging versions no longer computes the canonical JSON of identical copies. Merging 100,000
+  versions with 50,000 of them again, as in `scripts/benchmark.exs`, takes a quarter of the time
+  it took in 0.5.0.
+- `Stix.Timestamp.compare/2` compares `seconds`, and fractions of the same length, without
+  trimming them. Decoding was 6% slower in 0.5.0 than in 0.4.1, and is as fast as in 0.4.1 again.
+
 ## [0.5.0] - 2026-12-22
 
 ### Added
@@ -206,7 +226,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/nofeed/stix/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/nofeed/stix/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/nofeed/stix/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/nofeed/stix/compare/v0.4.0...v0.4.1
