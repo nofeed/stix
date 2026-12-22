@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-22
+
+### Added
+
+- `Stix.V21.MarkingDefinition.tlp_level/1` returns the TLP version and level of a published TLP
+  marking id, such as `{"2.0", "amber+strict"}`, and `nil` for any other value. It reads the id
+  only.
+- `Stix.Timestamp.to_datetime/2` with `precision: :microsecond` returns a `DateTime` with
+  microsecond precision, as Ecto's `:utc_datetime_usec` needs, whatever the precision of the
+  text. Digits after the sixth are truncated.
+
+### Changed
+
+- Patterns with parentheses parse. `Stix.Pattern.parse/1` reads parentheses around observations
+  and around comparisons inside brackets, nested to any depth, and the result has no node for
+  them. Patterns that `Stix.Pattern.encode/1` writes with parentheses now parse back. Before, they
+  were `{:unsupported, :until_1_0}` at the parenthesis. Qualifiers after a group stay
+  `{:unsupported, :until_1_0}`, and empty, unclosed or unopened parentheses are
+  `:invalid_pattern`.
+
 ## [0.5.1] - 2026-12-22
 
 ### Changed
@@ -226,7 +246,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/nofeed/stix/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/nofeed/stix/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/nofeed/stix/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/nofeed/stix/compare/v0.4.1...v0.4.2
