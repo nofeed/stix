@@ -79,13 +79,19 @@ defmodule Stix.Timestamp do
       :eq
   """
   @spec compare(t(), t()) :: :lt | :eq | :gt
-  def compare(%__MODULE__{} = a, %__MODULE__{} = b) do
-    cond do
-      instant(a) < instant(b) -> :lt
-      instant(a) > instant(b) -> :gt
-      true -> :eq
-    end
-  end
+  def compare(%__MODULE__{seconds: a}, %__MODULE__{seconds: b}) when a != b, do: order(a, b)
+
+  # Digits of the same length compare as decimals do. Only fractions of
+  # different lengths need their trailing zeros cut.
+  def compare(%__MODULE__{fraction: a}, %__MODULE__{fraction: b})
+      when byte_size(a) == byte_size(b),
+      do: order(a, b)
+
+  def compare(%__MODULE__{} = a, %__MODULE__{} = b), do: order(instant(a), instant(b))
+
+  defp order(a, b) when a < b, do: :lt
+  defp order(a, b) when a > b, do: :gt
+  defp order(_a, _b), do: :eq
 
   @doc false
   # A term that compares as the instant does: fixed-width UTC text sorts

@@ -67,6 +67,14 @@ defmodule Stix.TimestampTest do
     end
   end
 
+  test "compare fractions of the same length in the same second" do
+    timestamp = &%Timestamp{seconds: "2016-01-20T12:31:12", fraction: &1}
+
+    for {a, b, expected} <- [{"09", "10", :lt}, {"10", "10", :eq}, {"999", "100", :gt}] do
+      assert Timestamp.compare(timestamp.(a), timestamp.(b)) == expected
+    end
+  end
+
   test "convert from other time zones' UTC instant" do
     zoned = %{
       ~U[2016-01-20 13:00:00.000Z]

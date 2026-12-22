@@ -8,6 +8,10 @@ defmodule Stix.V21.Versions do
   # depends on the order of the input. Objects without versions, such as
   # cyber-observables and marking definitions, have no `modified`, so only their
   # canonical JSON ranks them.
+  #
+  # Only an object's producer creates its versions, so `latest_version/1` refuses
+  # versions that differ in `created` or `created_by_ref`. The other functions
+  # rank them as any others, and `version_conflicts/1` lists them.
 
   alias Stix.{CanonicalJSON, Error, Timestamp}
   alias Stix.V21.{Bundle, Schema, Unsupported}
@@ -18,9 +22,11 @@ defmodule Stix.V21.Versions do
   def latest_version([first | _] = versions) do
     id = id(first)
 
-    if Enum.all?(versions, &(id(&1) == id)),
-      do: {:ok, latest(versions)},
-      else: Error.new(:different_objects, ["id"])
+    cond do
+      Enum.any?(versions, &(id(&1) != id)) -> Error.new(:different_objects, ["id"])
+      path = List.first(changed(versions)) -> Error.new(:immutable, path)
+      true -> {:ok, latest(versions)}
+    end
   end
 
   @spec latest_versions([Stix.object()]) :: [Stix.object()]
@@ -44,20 +50,19 @@ defmodule Stix.V21.Versions do
   end
 
   defp conflicts(versions) do
-    revoked = for version <- versions, revoked?(version), do: modified(version)
-    distinct? = &(&1 |> Enum.map(&2) |> Enum.uniq() |> length() > 1)
+    # A revocation without a `modified` is not later or earlier than any version.
+    revoked =
+      for version <- versions, revoked?(version), at = modified(version), at != nil, do: at
 
     # Canonical JSON only for versions that share a `modified`.
     same_modified? =
       versions
       |> Enum.group_by(&modified/1)
       |> Enum.any?(fn {_modified, same} ->
-        match?([_, _ | _], same) and distinct?.(same, &canonical/1)
+        match?([_, _ | _], same) and distinct?(same, &canonical/1)
       end)
 
     checks = [
-      {{:immutable, ["created"]}, distinct?.(versions, &instant(property(&1, :created)))},
-      {{:immutable, ["created_by_ref"]}, distinct?.(versions, &property(&1, :created_by_ref))},
       {{:conflicting_content, if(modified(hd(versions)), do: ["modified"], else: ["id"])},
        same_modified?},
       # A version that is not revoked, later than a revoked one.
@@ -66,15 +71,33 @@ defmodule Stix.V21.Versions do
          Enum.any?(versions, &(not revoked?(&1) and modified(&1) > Enum.min(revoked)))}
     ]
 
-    for {conflict, true} <- checks, do: conflict
+    for(path <- changed(versions), do: {:immutable, path}) ++
+      for({conflict, true} <- checks, do: conflict)
   end
 
-  # The version that ranks highest. Its canonical JSON is only computed for
-  # versions that rank the same otherwise.
+  # The paths of `created` and `created_by_ref` if the versions differ in them,
+  # which section 3.6 forbids.
+  defp changed(versions) do
+    for {path, value} <- [
+          {["created"], &instant(property(&1, :created))},
+          {["created_by_ref"], &property(&1, :created_by_ref)}
+        ],
+        distinct?(versions, value),
+        do: path
+  end
+
+  defp distinct?(versions, value), do: versions |> Enum.map(value) |> Enum.uniq() |> length() > 1
+
+  # The version that ranks highest. Of versions that rank the same, copies count
+  # once, and canonical JSON ranks those left.
   defp latest(versions) do
     rank = &{revoked?(&1), modified(&1)}
     top = versions |> Enum.map(rank) |> Enum.max()
-    versions |> Enum.filter(&(rank.(&1) == top)) |> Enum.max_by(&canonical/1)
+
+    case versions |> Enum.filter(&(rank.(&1) == top)) |> Enum.uniq() do
+      [latest] -> latest
+      tied -> Enum.max_by(tied, &canonical/1)
+    end
   end
 
   defp id(%Bundle{}), do: raise(ArgumentError, "expected STIX Objects, got a bundle")

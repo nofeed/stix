@@ -158,7 +158,11 @@ defmodule Stix do
   def compare_versions!(object, other), do: object |> compare_versions(other) |> Error.unwrap!()
 
   @doc """
-  Returns the current version of an object, from a list of its versions.
+  Returns the current version of an object, from a list of its versions,
+  assuming that every version comes from the object's producer, who alone may
+  create its versions (section 3.6). Versions from several sources go through
+  `version_conflicts/1` first: drop or handle the ids it reports as
+  `:immutable`.
 
   The current version is the one with the latest `modified`, compared as an
   instant. A revoked version is current over any version that is not revoked,
@@ -169,8 +173,9 @@ defmodule Stix do
   ranked by their canonical JSON alone. `version_conflicts/1` lists such
   versions.
 
-  The list must not be empty, and every version must have the same `id`.
-  Bundles raise `ArgumentError`.
+  The list must not be empty, every version must have the same `id`, and
+  versions that differ in `created` or `created_by_ref` give an `:immutable`
+  error at it. Bundles raise `ArgumentError`.
 
       iex> identity = Stix.V21.Identity.new!(name: "ACME")
       iex> renamed = Stix.new_version!(identity, name: "ACME, Inc.")
@@ -187,22 +192,42 @@ defmodule Stix do
   defdelegate latest_version(versions), to: V21.Versions
 
   @doc """
-  Returns the current version of each object in a list, ordered by `id`.
+  Returns the current version of each object in a list, ordered by `id`,
+  assuming that every version comes from the object's producer. Versions from
+  several sources go through `version_conflicts/1` first: drop or handle the
+  ids it reports as `:immutable`.
 
-  Each is chosen as by `latest_version/1`, whatever the order of the list.
+  Each is chosen as by `latest_version/1`, whatever the order of the list, but
+  versions that differ in `created` or `created_by_ref` are ranked as any
+  others.
 
       iex> identity = Stix.V21.Identity.new!(name: "ACME")
       iex> renamed = Stix.new_version!(identity, name: "ACME, Inc.")
       iex> address = Stix.V21.IPv4Addr.new!(value: "198.51.100.3")
       iex> Stix.latest_versions([address, renamed, identity, address]) == [renamed, address]
       true
+
+  A version that another creator revoked wins unless it is dropped:
+
+      iex> creator = "identity--11b76a96-5d2b-45e0-8a5a-f6994f370731"
+      iex> identity = Stix.V21.Identity.new!(name: "ACME", created_by_ref: creator)
+      iex> other = "identity--22222222-2222-4222-8222-222222222222"
+      iex> forged = %{identity | created_by_ref: other, revoked: true}
+      iex> received = [identity, forged]
+      iex> Stix.latest_versions(received) == [forged]
+      true
+      iex> changed = for {id, %Stix.Error{reason: :immutable}} <- Stix.version_conflicts(received), do: id
+      iex> Stix.latest_versions(Enum.reject(received, &(&1.id in changed)))
+      []
   """
   @spec latest_versions([object()]) :: [object()]
   defdelegate latest_versions(objects), to: V21.Versions
 
   @doc """
   Merges two lists of versions of any objects into one, ordered by `id` and
-  `modified`.
+  `modified`, assuming that every version comes from the object's producer.
+  Versions from several sources go through `version_conflicts/1` first: drop
+  or handle the ids it reports as `:immutable`.
 
   Each version is kept once. Of versions with the same `id` and `modified`,
   and of objects without versions with the same `id`, the one that
