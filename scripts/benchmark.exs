@@ -1,10 +1,12 @@
 # Prints how long a large bundle takes to decode, encode and list its
-# non-suggested terms, next to plain JSON:
+# non-suggested terms, next to plain JSON, and how long merging versions takes:
 #
 #     MIX_ENV=prod mix run scripts/benchmark.exs
 #
 # It has 20,000 indicators, every tenth with a granular marking, and 20,000
-# relationships. Each time is the median of five runs, after one to warm up.
+# relationships. The versions are 1,000 identities with 100 versions each,
+# merged with half of them again. Each time is the median of five runs, after
+# one to warm up.
 count = 20_000
 identity = Stix.Identifier.generate("identity")
 marking = "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
@@ -63,13 +65,26 @@ object = Stix.decode!(json)
 
 IO.puts("#{2 * count} objects, #{Float.round(byte_size(json) / 1.0e6, 1)} MB")
 
+versions =
+  for _ <- 1..1_000,
+      first = Stix.V21.Identity.new!(name: "ACME", created: "2016-01-01T00:00:00.000Z"),
+      n <- 1..100 do
+    {:ok, modified} =
+      Stix.Timestamp.parse("2016-01-01T00:00:01.#{String.pad_leading("#{n}", 3, "0")}Z")
+
+    %{first | name: "ACME #{n}", modified: modified}
+  end
+
+again = Enum.take_every(versions, 2)
+
 for {name, fun} <- [
       {"JSON.decode!/1", fn -> JSON.decode!(json) end},
       {"Stix.decode!/1", fn -> Stix.decode!(json) end},
       {"Stix.decode/2, partial", fn -> Stix.decode(json, mode: :partial) end},
       {"JSON.encode!/1", fn -> JSON.encode!(bundle) end},
       {"Stix.encode!/1", fn -> Stix.encode!(object) end},
-      {"non_suggested/1", fn -> Stix.V21.Vocabulary.non_suggested(object) end}
+      {"non_suggested/1", fn -> Stix.V21.Vocabulary.non_suggested(object) end},
+      {"merge_versions/2", fn -> Stix.merge_versions(versions, again) end}
     ] do
   measure = fn ->
     # A new process for each run, so that none collects the garbage of another.
