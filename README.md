@@ -21,7 +21,7 @@ Add `stix` to the dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:stix, "~> 0.5.1"}
+    {:stix, "~> 0.5.2"}
   ]
 end
 ```

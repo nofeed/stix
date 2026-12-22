@@ -75,6 +75,33 @@ defmodule Stix.TimestampTest do
     end
   end
 
+  test "convert to microseconds, truncating" do
+    for {text, expected} <- [
+          {"2027-01-01T00:00:00Z", ~U[2027-01-01 00:00:00.000000Z]},
+          {"2027-01-01T00:00:00.123Z", ~U[2027-01-01 00:00:00.123000Z]},
+          {"2027-01-01T00:00:00.123456Z", ~U[2027-01-01 00:00:00.123456Z]},
+          {"2027-01-01T00:00:00.123456789Z", ~U[2027-01-01 00:00:00.123456Z]},
+          {"2027-01-01T00:00:00.1234569Z", ~U[2027-01-01 00:00:00.123456Z]},
+          {"2016-12-31T23:59:60.5Z", ~U[2017-01-01 00:00:00.500000Z]}
+        ] do
+      datetime =
+        text
+        |> Timestamp.parse()
+        |> Error.unwrap!()
+        |> Timestamp.to_datetime(precision: :microsecond)
+
+      assert datetime == expected
+    end
+  end
+
+  test "convert to no other precision" do
+    {:ok, timestamp} = Timestamp.parse("2027-01-01T00:00:00Z")
+
+    for options <- [[precision: :millisecond], [precision: :second], [], [unit: :microsecond]] do
+      assert_raise ArgumentError, fn -> Timestamp.to_datetime(timestamp, options) end
+    end
+  end
+
   test "convert from other time zones' UTC instant" do
     zoned = %{
       ~U[2016-01-20 13:00:00.000Z]

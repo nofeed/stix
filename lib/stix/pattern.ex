@@ -12,12 +12,33 @@ defmodule Stix.Pattern do
         {:compare, {"file", ["hashes", "SHA-256"]}, :eq, "ab"},
         {:compare, {"url", ["value"]}, :eq, "c"}}}
 
-  `AND` binds tighter than `OR`, and both group from the left.
+  `AND` binds tighter than `OR`, and both group from the left. Parentheses group
+  at both levels, and leave no trace in the result:
 
-  The rest of the language is planned for version 1.0: other operators, other
-  constants, list indexes, parentheses, qualifiers, `FOLLOWEDBY` and comments. Until
+      iex> Stix.Pattern.parse("([url:value = 'a'] OR [url:value = 'b']) AND [url:value = 'c']")
+      {:ok,
+       {:and,
+        {:or,
+         {:observation, {:compare, {"url", ["value"]}, :eq, "a"}},
+         {:observation, {:compare, {"url", ["value"]}, :eq, "b"}}},
+        {:observation, {:compare, {"url", ["value"]}, :eq, "c"}}}}
+
+  The rest of the language is planned for version 1.0 of this library. Until
   then it is an error with the reason `{:unsupported, :until_1_0}`, at the first
-  such part. Anything that is not a pattern has the reason `:invalid_pattern`.
+  such part. `:until_1_0` means "not supported before stix 1.0"; it does not name
+  a keyword of the pattern language. It covers:
+
+    * operators other than `=`: `!=`, `<>`, `<`, `<=`, `>`, `>=`, `IN`, `LIKE`,
+      `MATCHES`, `ISSUBSET`, `ISSUPERSET`, `NOT` and `EXISTS`;
+    * constants other than text: numbers, `true`, `false`, and binary,
+      hexadecimal and timestamp constants;
+    * list indexes in paths, such as `[0]` and `[*]`;
+    * `FOLLOWEDBY`, and the qualifiers `WITHIN`, `REPEATS` and `START`/`STOP`,
+      also after a group in parentheses;
+    * comments.
+
+  Anything that is not a pattern has the reason `:invalid_pattern`, such as
+  empty, unclosed or unopened parentheses.
 
       iex> {:error, error} = Stix.Pattern.parse("[file:size > 10]")
       iex> {error.reason, error.position}
@@ -83,8 +104,7 @@ defmodule Stix.Pattern do
       "[file:hashes.'SHA-256' = 'ab'] AND [url:value = 'it\\\\'s' OR url:value = 'c']"
 
   Parentheses group an `OR` inside an `AND`, and an operation on the right of the
-  same operation. The text is then a valid pattern, but `parse/1` does not read
-  parentheses until version 1.0.
+  same operation, at both levels.
 
   Raises `ArgumentError`, naming the part, for anything else.
   """
@@ -171,12 +191,29 @@ defmodule Stix.Pattern do
              {:ok, _bracket, rest} <- expect(rest, &(&1 == "]"), []),
              do: {:ok, {:observation, comparison}, rest}
 
+      {"(", _at, rest} ->
+        group(rest, &observation/1, @qualifiers)
+
       {token, at, _rest} ->
-        unexpected(token, at, ["("])
+        unexpected(token, at, [])
     end
   end
 
+  # Qualifiers can follow a group of observations, and are not supported yet.
+  defp group(text, operand, unsupported) do
+    with {:ok, grouped, rest} <- alternatives(text, operand),
+         {:ok, _parenthesis, rest} <- expect(rest, &(&1 == ")"), unsupported),
+         do: {:ok, grouped, rest}
+  end
+
   defp comparison(text) do
+    case token(text) do
+      {"(", _at, rest} -> group(rest, &comparison/1, [])
+      _other -> compare(text)
+    end
+  end
+
+  defp compare(text) do
     with {:ok, {_, type}, rest} <- object_type(text),
          {:ok, _colon, rest} <- expect(rest, &(&1 == ":"), []),
          {:ok, path, rest} <- path(rest),
@@ -190,7 +227,7 @@ defmodule Stix.Pattern do
     expect(
       text,
       &match?({kind, word} when kind in [:word, :hyphenated] and word not in @keywords, &1),
-      ["(", {:word, "EXISTS"} | not_exists(text)]
+      [{:word, "EXISTS"} | not_exists(text)]
     )
   end
 
@@ -254,7 +291,7 @@ defmodule Stix.Pattern do
 
   defp token(<<?., digit, rest::binary>> = text) when digit in ?0..?9, do: {:constant, text, rest}
 
-  defp token(<<symbol::binary-1, rest::binary>> = text) when symbol in ~w{[ ] ( : . = < >},
+  defp token(<<symbol::binary-1, rest::binary>> = text) when symbol in ~w{[ ] ( ) : . = < >},
     do: {symbol, text, rest}
 
   defp token(<<?', rest::binary>> = text), do: quoted(rest, "", text)

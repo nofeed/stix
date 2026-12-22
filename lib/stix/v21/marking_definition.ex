@@ -54,6 +54,23 @@ defmodule Stix.V21.MarkingDefinition do
   @tlp_2_extension "extension-definition--60a3c5c5-0d10-413e-aab3-9e08dde9e88d"
 
   @doc """
+  Returns the TLP version and level of a published TLP marking id, or `nil` for
+  any other value. Ids are compared exactly, so an upper-case copy is not one.
+
+  It reads the id only, and does not check a marking object. Decoding a marking
+  definition checks that its content is that of the published one.
+
+      iex> Stix.V21.MarkingDefinition.tlp_level(
+      ...>   "marking-definition--939a9414-2ddd-4d32-a0cd-375ea402b003"
+      ...> )
+      {"2.0", "amber+strict"}
+      iex> Stix.V21.MarkingDefinition.tlp_level("marking-definition--4a0042fe-8b88-40fe-9600-dfa128ce6fbd")
+      nil
+  """
+  @spec tlp_level(term()) :: {String.t(), String.t()} | nil
+  def tlp_level(id), do: Map.get(@tlp_by_id, id)
+
+  @doc """
   Returns a published Traffic Light Protocol marking. Raises if there is none.
 
   TLP `"1.0"` has the levels `white`, `green`, `amber` and `red`. TLP `"2.0"` has
@@ -178,7 +195,7 @@ defmodule Stix.V21.MarkingDefinition do
     {{"2.0", level}, ["extensions", @tlp_2_extension, "tlp_2_0"]}
   end
 
-  defp claimed_tlp(%{id: id}), do: {@tlp_by_id[id], ["id"]}
+  defp claimed_tlp(%{id: id}), do: {tlp_level(id), ["id"]}
 
   defp check_tlp(_marking, {nil, _path}), do: :ok
 
