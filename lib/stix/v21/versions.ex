@@ -88,12 +88,16 @@ defmodule Stix.V21.Versions do
 
   defp distinct?(versions, value), do: versions |> Enum.map(value) |> Enum.uniq() |> length() > 1
 
-  # The version that ranks highest. Its canonical JSON is only computed for
-  # versions that rank the same otherwise.
+  # The version that ranks highest. Of versions that rank the same, copies count
+  # once, and canonical JSON ranks those left.
   defp latest(versions) do
     rank = &{revoked?(&1), modified(&1)}
     top = versions |> Enum.map(rank) |> Enum.max()
-    versions |> Enum.filter(&(rank.(&1) == top)) |> Enum.max_by(&canonical/1)
+
+    case versions |> Enum.filter(&(rank.(&1) == top)) |> Enum.uniq() do
+      [latest] -> latest
+      tied -> Enum.max_by(tied, &canonical/1)
+    end
   end
 
   defp id(%Bundle{}), do: raise(ArgumentError, "expected STIX Objects, got a bundle")
