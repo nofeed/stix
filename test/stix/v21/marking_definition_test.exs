@@ -35,6 +35,19 @@ defmodule Stix.V21.MarkingDefinitionTest do
       end
     end
 
+    test "tlp_level/1 reads the version and level of each published id" do
+      for {version, levels} <- @levels, level <- levels do
+        assert MarkingDefinition.tlp_level(MarkingDefinition.tlp(version, level).id) ==
+                 {version, level}
+      end
+
+      amber_strict = MarkingDefinition.tlp("2.0", "amber+strict").id
+
+      for other <- [@id, String.upcase(amber_strict), nil, 1, String.to_atom(amber_strict)] do
+        assert MarkingDefinition.tlp_level(other) == nil
+      end
+    end
+
     test "tlp/2 raises for other levels" do
       for {version, level} <- [{"1.0", "clear"}, {"2.0", "white"}, {"2.0", "GREEN"}] do
         assert_raise KeyError, fn -> MarkingDefinition.tlp(version, level) end
