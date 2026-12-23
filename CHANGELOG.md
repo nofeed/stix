@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-23
+
+### Changed
+
+- `Stix.Pattern.values/1`: under an `AND` inside one pair of brackets whose comparisons are all on
+  `file`, only the comparisons of hashes stay whole, and the other `file` comparisons, such as of
+  `name` or `size`, are partial. A hash identifies the file by itself, and a name or size does
+  not. So `[file:hashes.MD5 = '…' AND file:name = 'invoice.pdf']` gives the MD5 whole and the name
+  partial. Before, both were whole.
+
+### Added
+
+- `Stix.V21.Observable.values/1` returns the values that a cyber-observable stands for, as
+  `{object_type, path, value}`: the `value` of an IPv4 or IPv6 address, domain name, URL or email
+  address, unless it is defanged, and each hash of a file, MD5, SHA-1, SHA-256 and SHA-512 first,
+  then the other names sorted. Other objects give `[]`.
+- `Stix.V21.Observable.new/3` builds the cyber-observable that one such value stands for, from an
+  object type, a path and a value. Other types and paths are an error with the new reason
+  `:unsupported_value`.
+
 ## [0.5.3] - 2026-12-22
 
 ### Added
@@ -260,7 +280,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.5.4...HEAD
+[0.5.4]: https://github.com/nofeed/stix/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/nofeed/stix/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/nofeed/stix/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/nofeed/stix/compare/v0.5.0...v0.5.1

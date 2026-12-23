@@ -17,6 +17,7 @@ defmodule Stix.ErrorTest do
           {:selects_nothing, "does not select any content of the object"},
           {:not_in_published_tlp, "is not in the published TLP definition"},
           {:invalid_pattern, "is not valid in a STIX pattern"},
+          {:unsupported_value, "is not a value that a cyber-observable can be built from"},
           {{:unsupported, :until_1_0}, "is not supported until version 1.0"}
         ] do
       assert Exception.message(%Error{reason: reason}) == message

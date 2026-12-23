@@ -1,122 +1,107 @@
 defmodule Stix.V21.Observable do
-  @moduledoc false
-  # What every cyber-observable object shares (section 6): the common properties
-  # that apply to it, and identifiers computed from its content (section 2.9).
-  #
-  #     use Stix.V21.Observable, type: "url", id_from: [:value], required: [...]
+  @moduledoc """
+  The values that cyber-observables stand for, such as an address or a hash of a
+  file, in the shape that `Stix.Pattern.values/1` gives them for patterns.
+  """
 
-  alias Stix.{CanonicalJSON, Error, Identifier}
-  alias Stix.V21.{GranularMarking, Object, Property, Schema}
+  alias Stix.Error
+  alias Stix.V21.{DomainName, EmailAddr, File, IPv4Addr, IPv6Addr, ObservableSchema, URL}
 
-  @not_applicable ~w(
-    created modified created_by_ref revoked labels confidence lang external_references
-  )
+  # The cyber-observables that stand for their `value`.
+  @valued %{
+    "domain-name" => DomainName,
+    "email-addr" => EmailAddr,
+    "ipv4-addr" => IPv4Addr,
+    "ipv6-addr" => IPv6Addr,
+    "url" => URL
+  }
+  @valued_modules Map.values(@valued)
 
-  defmacro __using__(opts) do
-    opts = Schema.expand_aliases(opts, __CALLER__)
+  @doc """
+  Returns the values that a cyber-observable stands for, as
+  `{object_type, path, value}`.
 
-    quote bind_quoted: [opts: opts] do
-      alias Stix.V21.Observable
+  An address, domain name or URL gives its `value`, unless it is defanged:
 
-      use Stix.V21.Schema, Observable.properties(opts)
+      iex> address = Stix.V21.IPv4Addr.new!(value: "198.51.100.3")
+      iex> Stix.V21.Observable.values(address)
+      [{"ipv4-addr", ["value"], "198.51.100.3"}]
 
-      @id_from Keyword.fetch!(opts, :id_from)
+      iex> Stix.V21.Observable.values(Stix.V21.IPv6Addr.new!(value: "2001:db8::1"))
+      [{"ipv6-addr", ["value"], "2001:db8::1"}]
 
-      @doc """
-      Builds and validates a new object from Elixir values.
+      iex> Stix.V21.Observable.values(Stix.V21.DomainName.new!(value: "example.com"))
+      [{"domain-name", ["value"], "example.com"}]
 
-      Attribute names are atoms, and `nil` means absent. `spec_version` is added,
-      and so is `id`, which is computed from #{Enum.map_join(@id_from, ", ", &"`#{&1}`")}:
-      the same content always gets the same identifier. A given `id` that is a
-      UUIDv5 has to be that one. Custom properties go in `custom`, a map with
-      string keys.
-      """
-      def new(attributes), do: Observable.new(__MODULE__, @id_from, Map.new(attributes))
+      iex> Stix.V21.Observable.values(Stix.V21.URL.new!(value: "https://example.com/a"))
+      [{"url", ["value"], "https://example.com/a"}]
 
-      @impl true
-      def decode(value), do: Observable.decode(__MODULE__, value)
+      iex> Stix.V21.Observable.values(Stix.V21.EmailAddr.new!(value: "a@example.com"))
+      [{"email-addr", ["value"], "a@example.com"}]
 
-      @impl true
-      def deviations(object), do: Observable.deviations(object, @id_from)
-    end
-  end
+      iex> Stix.V21.Observable.values(Stix.V21.DomainName.new!(value: "evil[.]com", defanged: true))
+      []
 
-  @spec properties(keyword()) :: keyword()
-  def properties(opts) do
-    properties =
-      Object.properties([except: @not_applicable, allow_reserved: ["defanged"]] ++ opts)
+  A file gives each of its hashes: MD5, SHA-1, SHA-256 and SHA-512 first, in
+  that order, then the other names in sorted order. Its name is not a value:
 
-    {spec_version, required} = Keyword.pop!(properties[:required], :spec_version)
-    optional = properties[:optional] ++ [spec_version: spec_version, defanged: :boolean]
-    Keyword.merge(properties, required: required, optional: optional)
-  end
+      iex> file =
+      ...>   Stix.V21.File.new!(
+      ...>     name: "invoice.pdf",
+      ...>     hashes: %{
+      ...>       "SHA-256" => "841a8921140aba50671ebb0770fecc4ee308c4952cfeff8de154ab14eeef4649",
+      ...>       "MD5" => "79054025255fb1a26e4bc422aef54eb4"
+      ...>     }
+      ...>   )
+      iex> Stix.V21.Observable.values(file)
+      [
+        {"file", ["hashes", "MD5"], "79054025255fb1a26e4bc422aef54eb4"},
+        {"file", ["hashes", "SHA-256"], "841a8921140aba50671ebb0770fecc4ee308c4952cfeff8de154ab14eeef4649"}
+      ]
 
-  @spec new(module(), [atom()], map()) :: {:ok, struct()} | {:error, Error.t()}
-  def new(module, id_from, attributes) do
-    # The identifier can only be computed once the rest is valid.
-    generated = %{id: Identifier.generate(struct(module).type), spec_version: "2.1"}
+      iex> Stix.V21.Observable.values(Stix.V21.File.new!(name: "invoice.pdf"))
+      []
 
-    with {:ok, object} <- Schema.new(module, attributes, generated),
-         {:ok, id} <- computed_id(object, id_from) do
-      cond do
-        attributes[:id] == nil -> {:ok, %{object | id: id}}
-        mismatch?(object.id, id) -> Error.new({:expected, {:const, id}}, ["id"])
-        true -> {:ok, object}
-      end
-    end
-  end
+  Any other object gives `[]`.
+  """
+  @spec values(struct()) :: [{object_type :: String.t(), Stix.Pattern.path(), String.t()}]
+  def values(%module{defanged: true}) when module in @valued_modules, do: []
 
-  @spec decode(module(), term()) :: {:ok, struct()} | {:error, Error.t()}
-  def decode(module, value) do
-    with {:ok, object} <- Schema.decode(module, value),
-         :ok <- GranularMarking.check_selectors(object, object.granular_markings),
-         do: {:ok, object}
-  end
+  def values(%module{type: type, value: value}) when module in @valued_modules,
+    do: [{type, ["value"], value}]
 
-  @doc "Lists the identifier if it is a UUIDv5 that the content does not give."
-  @spec deviations(struct(), [atom()]) :: [{Error.path(), String.t()}]
-  def deviations(object, id_from) do
-    case computed_id(object, id_from) do
-      {:ok, id} -> if mismatch?(object.id, id), do: [{["id"], object.id}], else: []
-      # Decoding also takes maps with values that are not JSON.
-      {:error, _error} -> []
-    end
-  end
+  def values(%File{hashes: %{} = hashes}),
+    do:
+      for(
+        name <- ObservableSchema.hash_names(hashes),
+        do: {"file", ["hashes", name], hashes[name]}
+      )
 
-  @doc "Checks the format of `value`, unless the object is defanged."
-  @spec check_value(struct(), Property.type()) :: :ok | {:error, Error.t()}
-  def check_value(%{defanged: true, value: ""}, _type), do: Error.new(:empty, ["value"])
-  def check_value(%{defanged: true}, _type), do: :ok
+  def values(_object), do: []
 
-  def check_value(%{value: value}, type),
-    do: with({:ok, _} <- Property.collect([{"value", value}], &Property.cast(type, &1)), do: :ok)
+  @doc """
+  Builds the cyber-observable that one value stands for, from what
+  `Stix.Pattern.values/1` or `values/1` gives.
 
-  # Identifiers of other versions are allowed. The case of the digits does not matter.
-  defp mismatch?(id, computed),
-    do: Identifier.version(id) == 5 and String.downcase(id) != computed
+      iex> {:ok, address} = Stix.V21.Observable.new("ipv4-addr", ["value"], "198.51.100.3")
+      iex> address == Stix.V21.IPv4Addr.new!(value: "198.51.100.3")
+      true
 
-  defp computed_id(object, id_from) do
-    content =
-      for name <- id_from,
-          value = Map.fetch!(object, name),
-          value != nil,
-          into: %{},
-          do: {Atom.to_string(name), contribution(name, value)}
+      iex> {:ok, file} = Stix.V21.Observable.new("file", ["hashes", "MD5"], "79054025255fb1a26e4bc422aef54eb4")
+      iex> file.hashes
+      %{"MD5" => "79054025255fb1a26e4bc422aef54eb4"}
 
-    # Encoding turns nested structs, such as predefined extensions, into JSON.
-    with {:ok, json} <- Schema.encode(content),
-         do:
-           {:ok,
-            Identifier.generate(object.type, json |> JSON.decode!() |> CanonicalJSON.encode())}
-  end
+  Values of the five types with a `value`, and file hashes, are the ones it
+  builds from. Others are an error with the reason `:unsupported_value`:
 
-  # Only one hash contributes: the first of these, or else of all the names in
-  # alphabetical order.
-  defp contribution(:hashes, hashes) do
-    preferred = ["MD5", "SHA-1", "SHA-256", "SHA-512"]
-    name = Enum.find(preferred, &is_map_key(hashes, &1)) || Enum.min(Map.keys(hashes))
-    Map.take(hashes, [name])
-  end
+      iex> {:error, error} = Stix.V21.Observable.new("file", ["name"], "invoice.pdf")
+      iex> {error.reason, error.path}
+      {:unsupported_value, ["file", "name"]}
+  """
+  @spec new(String.t(), Stix.Pattern.path(), String.t()) :: {:ok, struct()} | {:error, Error.t()}
+  def new(object_type, ["value"], value) when is_map_key(@valued, object_type),
+    do: @valued[object_type].new(value: value)
 
-  defp contribution(_name, value), do: value
+  def new("file", ["hashes", name], value), do: File.new(hashes: %{name => value})
+  def new(object_type, path, _value), do: Error.new(:unsupported_value, [object_type | path])
 end

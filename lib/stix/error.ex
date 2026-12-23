@@ -73,6 +73,7 @@ defmodule Stix.Error do
           | :selects_nothing
           | :not_in_published_tlp
           | :invalid_pattern
+          | :unsupported_value
           | {:unsupported, :until_1_0}
           | {:expected, expected()}
           | {:any_of, [String.t()]}
@@ -130,6 +131,10 @@ defmodule Stix.Error do
   defp describe(:selects_nothing), do: "does not select any content of the object"
   defp describe(:not_in_published_tlp), do: "is not in the published TLP definition"
   defp describe(:invalid_pattern), do: "is not valid in a STIX pattern"
+
+  defp describe(:unsupported_value),
+    do: "is not a value that a cyber-observable can be built from"
+
   defp describe({:unsupported, :until_1_0}), do: "is not supported until version 1.0"
   defp describe({:expected, expected}), do: "expected #{expectation(expected)}"
   defp describe({:any_of, names}), do: "needs at least one of #{Enum.join(names, ", ")}"

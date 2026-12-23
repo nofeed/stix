@@ -9,7 +9,7 @@ defmodule Stix.V21.DomainName do
       "domain-name--bedb4899-d24b-5401-bc86-8f6b4cc18ec7"
   """
 
-  use Stix.V21.Observable,
+  use Stix.V21.ObservableSchema,
     type: "domain-name",
     id_from: [:value],
     required: [value: :string],
@@ -18,5 +18,5 @@ defmodule Stix.V21.DomainName do
     ]
 
   @impl true
-  def validate(%__MODULE__{} = domain), do: Observable.check_value(domain, :domain_name)
+  def validate(%__MODULE__{} = domain), do: ObservableSchema.check_value(domain, :domain_name)
 end

@@ -28,7 +28,7 @@ defmodule Stix.V21.File do
   alias Stix.Error
   alias Stix.V21.ObjectTypes
 
-  use Stix.V21.Observable,
+  use Stix.V21.ObservableSchema,
     type: "file",
     id_from: [:hashes, :name, :extensions, :parent_directory_ref],
     optional: [

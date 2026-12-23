@@ -14,7 +14,7 @@ defmodule Stix.V21.IPv4Addr do
       "198[.]51[.]100[.]3"
   """
 
-  use Stix.V21.Observable,
+  use Stix.V21.ObservableSchema,
     type: "ipv4-addr",
     id_from: [:value],
     required: [value: :string],
@@ -24,5 +24,5 @@ defmodule Stix.V21.IPv4Addr do
     ]
 
   @impl true
-  def validate(%__MODULE__{} = address), do: Observable.check_value(address, :ipv4_address)
+  def validate(%__MODULE__{} = address), do: ObservableSchema.check_value(address, :ipv4_address)
 end
