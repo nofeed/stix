@@ -127,11 +127,12 @@ defmodule Stix.Pattern do
       [{"ipv4-addr", ["value"], "192.0.2.1", false}, {"ipv4-addr", ["value"], "192.0.2.2", false}]
 
   Comparisons joined by `AND` inside one pair of brackets, all on `file`, are
-  about the same file, so they stay whole:
+  about the same file. A hash identifies the file by itself, so the comparisons
+  of hashes stay whole, and the others are partial:
 
       iex> {:ok, pattern} = Stix.Pattern.parse("[file:hashes.MD5 = '79054025255fb1a26e4bc422aef54eb4' AND file:name = 'x']")
       iex> Stix.Pattern.values(pattern)
-      [{"file", ["hashes", "MD5"], "79054025255fb1a26e4bc422aef54eb4", false}, {"file", ["name"], "x", false}]
+      [{"file", ["hashes", "MD5"], "79054025255fb1a26e4bc422aef54eb4", false}, {"file", ["name"], "x", true}]
 
       iex> {:ok, pattern} = Stix.Pattern.parse(
       ...>   "[(file:name = 'a' AND file:size = 'b') OR url:value = 'c'] AND [url:value = 'd'] OR [url:value = 'c']"
@@ -160,15 +161,18 @@ defmodule Stix.Pattern do
   end
 
   # The state starts as :observations, and is :comparisons inside brackets with
-  # only ORs above. The first AND above a comparison makes it :partial, or :whole
-  # for an AND inside brackets whose comparisons are all on file.
+  # only ORs above. The first AND above a comparison makes it :partial, or :file
+  # for an AND inside brackets whose comparisons are all on file, under which
+  # only hashes are whole.
   defp found({:observation, comparison}, :observations, acc),
     do: found(comparison, :comparisons, acc)
 
   defp found({:observation, comparison}, state, acc), do: found(comparison, state, acc)
 
-  defp found({:compare, {type, path}, :eq, value}, state, acc),
-    do: [{type, path, value, state == :partial} | acc]
+  defp found({:compare, {type, path}, :eq, value}, state, acc) do
+    partial? = state == :partial or (state == :file and not match?(["hashes" | _], path))
+    [{type, path, value, partial?} | acc]
+  end
 
   defp found({tag, left, right} = operation, state, acc) do
     state = if tag == :and, do: anded(operation, state), else: state
@@ -176,7 +180,7 @@ defmodule Stix.Pattern do
   end
 
   defp anded(_operation, :observations), do: :partial
-  defp anded(operation, :comparisons), do: if(file?(operation), do: :whole, else: :partial)
+  defp anded(operation, :comparisons), do: if(file?(operation), do: :file, else: :partial)
   defp anded(_operation, decided), do: decided
 
   defp file?({:compare, {type, _path}, :eq, _value}), do: type == "file"

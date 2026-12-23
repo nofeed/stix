@@ -16,10 +16,11 @@ defmodule Stix.V21.ObservablesTest do
   doctest Stix.V21.File
   doctest Stix.V21.IPv4Addr
   doctest Stix.V21.IPv6Addr
+  doctest Stix.V21.Observable
   doctest Stix.V21.URL
 
-  alias Stix.{Error, Generators, Identifier, V21}
-  alias Stix.V21.{Bundle, IPv4Addr, Vocabulary}
+  alias Stix.{Error, Generators, Identifier, Pattern, V21}
+  alias Stix.V21.{Bundle, IPv4Addr, Observable, Vocabulary}
 
   @uuid "8e2e2d2b-17d4-4cbf-938f-98ee46b3cd3f"
   @examples "test/fixtures/spec-observables.json" |> File.read!() |> JSON.decode!()
@@ -172,12 +173,93 @@ defmodule Stix.V21.ObservablesTest do
           refute List.keymember?(Vocabulary.non_suggested(object), ["id"], 0)
         end
       end
+
+      property "each value is whole in its own pattern, and builds an object back" do
+        check all json <- Generators.json_object(unquote(module)) do
+          {:ok, object} = unquote(module).new(%{attributes(V21.decode!(json)) | custom: %{}})
+
+          for {type, path, value} <- Observable.values(object) do
+            text = Pattern.encode({:observation, {:compare, {type, path}, :eq, value}})
+            assert {:ok, pattern} = Pattern.parse(text)
+            assert Pattern.values(pattern) == [{type, path, value, false}]
+
+            assert {:ok, built} = Observable.new(type, path, value)
+
+            case path do
+              ["hashes", name] -> assert built.hashes == %{name => object.hashes[name]}
+              ["value"] -> assert built.id == object.id
+            end
+          end
+        end
+      end
     end
   end
 
   defp upper(id) do
     [type, uuid] = String.split(id, "--")
     "#{type}--#{String.upcase(uuid)}"
+  end
+
+  describe "Observable" do
+    test "values/1 is empty for objects that do not stand for a value" do
+      unsupported =
+        V21.decode!(%{"type" => "x-thing", "id" => "x-thing--#{@uuid}", "value" => "a.example"})
+
+      assert %V21.Unsupported{} = unsupported
+      favorite = Stix.FavoriteSCO.new!(name: "a")
+      indicator = V21.decode!(minimal("indicator"))
+
+      for object <- [unsupported, favorite, indicator, V21.decode!(minimal("file"))] do
+        assert Observable.values(object) == [], inspect(object)
+      end
+    end
+
+    test "values/1 is empty for each defanged type with a value" do
+      for {type, _module, _specific} <- observables(), type != "file" do
+        object = V21.decode!(Map.put(minimal(type), "defanged", true))
+        assert Observable.values(object) == []
+        assert [_value] = Observable.values(%{object | defanged: false})
+      end
+    end
+
+    test "values/1 lists the preferred hashes first, then the others in sorted order" do
+      hashes = %{
+        "TLSH" => "T1" <> String.duplicate("A", 70),
+        "SHA-512" => String.duplicate("a", 128),
+        "SHA-1" => String.duplicate("b", 40),
+        "SSDEEP" => "3:a:b",
+        "x_custom" => "c",
+        "ABC" => "d",
+        "MD5" => String.duplicate("e", 32)
+      }
+
+      file = V21.File.new!(hashes: hashes)
+
+      assert Observable.values(file) ==
+               for(
+                 name <- ~w(MD5 SHA-1 SHA-512 ABC SSDEEP TLSH x_custom),
+                 do: {"file", ["hashes", name], hashes[name]}
+               )
+    end
+
+    test "new/3 builds only from a value or a file hash, and checks it" do
+      for {type, path} <- [
+            {"file", ["name"]},
+            {"file", ["hashes"]},
+            {"file", ["hashes", "MD5", "x"]},
+            {"url", ["path"]},
+            {"artifact", ["hashes", "MD5"]},
+            {"x-thing", ["value"]}
+          ] do
+        assert Observable.new(type, path, "a") ==
+                 {:error, %Error{reason: :unsupported_value, path: [type | path]}}
+      end
+
+      assert {:error, %Error{path: ["value"]}} = Observable.new("ipv4-addr", ["value"], "a")
+
+      assert {:error, %Error{path: ["hashes" | _]}} =
+               Observable.new("file", ["hashes", "MD5"], "a")
+    end
   end
 
   describe "values" do

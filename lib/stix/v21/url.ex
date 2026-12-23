@@ -12,8 +12,8 @@ defmodule Stix.V21.URL do
       true
   """
 
-  use Stix.V21.Observable, type: "url", id_from: [:value], required: [value: :string]
+  use Stix.V21.ObservableSchema, type: "url", id_from: [:value], required: [value: :string]
 
   @impl true
-  def validate(%__MODULE__{} = url), do: Observable.check_value(url, :url)
+  def validate(%__MODULE__{} = url), do: ObservableSchema.check_value(url, :url)
 end

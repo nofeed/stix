@@ -53,7 +53,7 @@ defmodule Stix.V21.CustomObject do
           Stix.V21.Object
 
         :observable ->
-          Stix.V21.Observable
+          Stix.V21.ObservableSchema
 
         other ->
           raise ArgumentError,

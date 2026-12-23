@@ -365,8 +365,8 @@ defmodule Stix.PatternTest do
                ]
     end
 
-    test "an AND inside brackets that joins only file comparisons keeps them whole" do
-      whole = [{"file", ["name"], "a", false}, {"file", ["hashes", "MD5"], "b", false}]
+    test "an AND inside brackets that joins only file comparisons keeps their hashes whole" do
+      whole = [{"file", ["name"], "a", true}, {"file", ["hashes", "MD5"], "b", false}]
 
       assert values("[file:name = 'a' AND file:hashes.MD5 = 'b']") == whole
 
@@ -377,7 +377,26 @@ defmodule Stix.PatternTest do
                [{"url", ["value"], "c", false} | whole]
 
       assert values("[file:name = 'a' AND (file:hashes.MD5 = 'b' OR file:size = 'c')]") ==
-               whole ++ [{"file", ["size"], "c", false}]
+               whole ++ [{"file", ["size"], "c", true}]
+    end
+
+    test "under an AND of file comparisons inside brackets, only hashes stay whole" do
+      assert values(
+               "[file:hashes.MD5 = '79054025255fb1a26e4bc422aef54eb4' AND file:name = 'invoice.pdf']"
+             ) ==
+               [
+                 {"file", ["hashes", "MD5"], "79054025255fb1a26e4bc422aef54eb4", false},
+                 {"file", ["name"], "invoice.pdf", true}
+               ]
+
+      assert values("[file:name = 'setup.exe' AND file:size = '1']") ==
+               [{"file", ["name"], "setup.exe", true}, {"file", ["size"], "1", true}]
+
+      assert values("[file:hashes.MD5 = 'a' AND file:hashes.'SHA-256' = 'b']") ==
+               [
+                 {"file", ["hashes", "MD5"], "a", false},
+                 {"file", ["hashes", "SHA-256"], "b", false}
+               ]
     end
 
     test "file comparisons are partial when the AND joins anything else" do
@@ -405,7 +424,7 @@ defmodule Stix.PatternTest do
     end
 
     test "100,000 nested ANDs take linear time" do
-      file = {:compare, {"file", ["name"]}, :eq, "a"}
+      file = {:compare, {"file", ["hashes", "MD5"]}, :eq, "a"}
       url = {:compare, {"url", ["value"]}, :eq, "b"}
       nested = &Enum.reduce(1..100_000, &1, fn _, tree -> {:and, tree, file} end)
 
@@ -423,7 +442,8 @@ defmodule Stix.PatternTest do
     property "match a definition from the leaves up" do
       comparison =
         map(
-          {member_of(~w(file url)), member_of([["name"], ["value"]]), member_of(~w(a b))},
+          {member_of(~w(file url)), member_of([["name"], ["value"], ["hashes", "MD5"]]),
+           member_of(~w(a b))},
           fn {type, path, value} -> {:compare, {type, path}, :eq, value} end
         )
 
@@ -446,16 +466,27 @@ defmodule Stix.PatternTest do
     end
 
     # Each comparison, partial when an AND above it is between observations, or
-    # inside brackets over anything but file comparisons.
+    # inside brackets over anything but file comparisons, or over file comparisons
+    # and the comparison is not of a hash.
     defp leaves({:observation, comparison}, :observations), do: leaves(comparison, :comparisons)
     defp leaves({:compare, {type, path}, :eq, value}, _level), do: [{type, path, value, false}]
 
     defp leaves({tag, left, right}, level) do
       found = leaves(left, level) ++ leaves(right, level)
 
-      if tag == :and and (level == :observations or Enum.any?(found, &(elem(&1, 0) != "file"))),
-        do: Enum.map(found, &put_elem(&1, 3, true)),
-        else: found
+      cond do
+        tag == :or ->
+          found
+
+        level == :observations or Enum.any?(found, &(elem(&1, 0) != "file")) ->
+          Enum.map(found, &put_elem(&1, 3, true))
+
+        true ->
+          Enum.map(
+            found,
+            &put_elem(&1, 3, elem(&1, 3) or not match?(["hashes" | _], elem(&1, 1)))
+          )
+      end
     end
   end
 end

@@ -9,7 +9,7 @@ defmodule Stix.V21.IPv6Addr do
       "ipv6-addr--084d3b4c-7785-568a-a569-0c61c95754ab"
   """
 
-  use Stix.V21.Observable,
+  use Stix.V21.ObservableSchema,
     type: "ipv6-addr",
     id_from: [:value],
     required: [value: :string],
@@ -19,5 +19,5 @@ defmodule Stix.V21.IPv6Addr do
     ]
 
   @impl true
-  def validate(%__MODULE__{} = address), do: Observable.check_value(address, :ipv6_address)
+  def validate(%__MODULE__{} = address), do: ObservableSchema.check_value(address, :ipv6_address)
 end
