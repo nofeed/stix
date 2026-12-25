@@ -21,7 +21,7 @@ Add `stix` to the dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:stix, "~> 0.5.4"}
+    {:stix, "~> 0.6.0"}
   ]
 end
 ```
@@ -98,11 +98,15 @@ DomainName.new!(value: "example.com", resolves_to_refs: [address.id])
 URL.new!(value: "hxxps://example[.]com", defanged: true)
 ```
 
-Indicators keep their pattern as text. `Stix.Pattern.parse/1` reads the simple ones:
+Indicators keep their pattern as text. `Stix.Pattern.parse/1` reads the simple ones, with `=`,
+and with `ISSUBSET` on addresses:
 
 ```elixir
 {:ok, pattern} = Stix.Pattern.parse(indicator.pattern)
 pattern  #=> {:observation, {:compare, {"ipv4-addr", ["value"]}, :eq, "198.51.100.3"}}
+
+Stix.Pattern.parse("[ipv4-addr:value ISSUBSET '198.51.100.0/24']")
+#=> {:ok, {:observation, {:compare, {"ipv4-addr", ["value"]}, :issubset, "198.51.100.0/24"}}}
 
 {:error, error} = Stix.Pattern.parse("[file:size > 10]")
 {error.reason, error.position}  #=> {{:unsupported, :until_1_0}, 11}
@@ -183,11 +187,12 @@ Invalid ones are now errors. Use the `:partial` mode to leave them out of a bund
 ## Roadmap
 
 - **0.5**: sets of versions.
-- **0.6**: the remaining domain objects and cyber-observables, their extensions, and language
+- **0.6**: `ISSUBSET` on addresses in patterns.
+- **0.7**: the remaining domain objects and cyber-observables, their extensions, and language
   content.
-- **0.7**: the whole pattern grammar, with semantic checks.
-- **0.8**: streaming decoding, and a full conformance run.
-- **0.9**: release candidate.
+- **0.8**: the whole pattern grammar, with semantic checks.
+- **0.9**: streaming decoding, and a full conformance run.
+- **0.10**: release candidate.
 - **1.0**.
 
 TAXII is out of scope.

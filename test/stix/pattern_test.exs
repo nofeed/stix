@@ -5,6 +5,7 @@ defmodule Stix.PatternTest do
   doctest Stix.Pattern
 
   alias Stix.{Error, Pattern}
+  alias Stix.V21.Indicator
 
   @a "x:a = '1'"
   @b "x:b = '2'"
@@ -114,6 +115,67 @@ defmodule Stix.PatternTest do
           "|// a\n[#{@a}]"
         ] do
       assert_position(marked, {:unsupported, :until_1_0})
+    end
+  end
+
+  test "ISSUBSET compares an address with a network" do
+    v4 = {:compare, {"ipv4-addr", ["value"]}, :issubset, "198.51.100.0/24"}
+    v6 = {:compare, {"ipv6-addr", ["value"]}, :issubset, "2001:db8::/32"}
+    one = {:compare, {"ipv4-addr", ["value"]}, :issubset, "198.51.100.7"}
+    eq = {:compare, {"ipv4-addr", ["value"]}, :eq, "198.51.100.0/24"}
+
+    for {text, pattern} <- [
+          {"[ipv4-addr:value ISSUBSET '198.51.100.0/24']", {:observation, v4}},
+          {"[ipv6-addr:value ISSUBSET '2001:db8::/32']", {:observation, v6}},
+          {"[ipv4-addr:value ISSUBSET '198.51.100.7']", {:observation, one}},
+          {"[ipv4-addr:value = '198.51.100.0/24']", {:observation, eq}},
+          {"[ipv4-addr:value ISSUBSET '198.51.100.0/24' OR ipv6-addr:value ISSUBSET '2001:db8::/32']",
+           {:observation, {:or, v4, v6}}},
+          {"[ipv4-addr:value ISSUBSET '198.51.100.0/24'] AND ([ipv6-addr:value ISSUBSET '2001:db8::/32'] OR [ipv4-addr:value = '198.51.100.0/24'])",
+           {:and, {:observation, v4}, {:or, {:observation, v6}, {:observation, eq}}}},
+          {"[(ipv4-addr:value ISSUBSET '198.51.100.0/24' AND ipv4-addr:value = '198.51.100.0/24')]",
+           {:observation, {:and, v4, eq}}}
+        ] do
+      assert Pattern.parse(text) == {:ok, pattern}
+      assert pattern |> Pattern.encode() |> Pattern.parse() == {:ok, pattern}
+    end
+
+    assert Pattern.encode({:observation, v4}) == "[ipv4-addr:value ISSUBSET '198.51.100.0/24']"
+  end
+
+  test "ISSUBSET on other properties, NOT ISSUBSET and ISSUPERSET are not supported yet" do
+    for marked <- [
+          "[domain-name:value |ISSUBSET 'a.com']",
+          "[ipv4-addr:resolves_to_refs |ISSUBSET '198.51.100.0/24']",
+          "[ipv4-addr:value.x |ISSUBSET '198.51.100.0/24']",
+          "[ipv4-addr:value |NOT ISSUBSET '198.51.100.0/24']",
+          "[ipv4-addr:value |ISSUPERSET '198.51.100.0/24']",
+          "[ipv6-addr:value |ISSUPERSET '2001:db8::/32']"
+        ] do
+      assert_position(marked, {:unsupported, :until_1_0})
+    end
+
+    for target <- [{"domain-name", ["value"]}, {"ipv4-addr", ["x"]}, {"file", ["name"]}] do
+      assert_raise ArgumentError, "a pattern cannot hold the operator :issubset", fn ->
+        Pattern.encode({:observation, {:compare, target, :issubset, "198.51.100.0/24"}})
+      end
+    end
+  end
+
+  test "an indicator with any pattern builds and decodes, whether parse/1 supports it or not" do
+    for {pattern, parsed?} <- [
+          {"[ipv4-addr:value ISSUBSET '198.51.100.0/24']", true},
+          {"[domain-name:value ISSUBSET 'a.com']", false}
+        ] do
+      indicator =
+        Indicator.new!(
+          pattern: pattern,
+          pattern_type: "stix",
+          valid_from: "2016-01-01T00:00:00Z"
+        )
+
+      assert indicator |> Stix.encode!() |> Stix.decode() == {:ok, indicator}
+      assert match?({:ok, _}, Pattern.parse(indicator.pattern)) == parsed?
     end
   end
 
@@ -327,12 +389,20 @@ defmodule Stix.PatternTest do
   property "parsing reads back what encoding writes" do
     name = one_of([member_of(~w(a b_1 AND x-y)), string(:utf8)])
 
-    comparison =
+    equal =
       map(
         {member_of(~w(file url x a-b _1)), list_of(name, min_length: 1, max_length: 3),
          string(:utf8)},
         fn {type, path, value} -> {:compare, {type, path}, :eq, value} end
       )
+
+    subset =
+      map(
+        {member_of([{"ipv4-addr", ["value"]}, {"ipv6-addr", ["value"]}]), string(:utf8)},
+        fn {target, value} -> {:compare, target, :issubset, value} end
+      )
+
+    comparison = one_of([equal, subset])
 
     check all pattern <- joined(map(joined(comparison), &{:observation, &1})) do
       assert pattern |> Pattern.encode() |> Pattern.parse() == {:ok, pattern}
@@ -421,6 +491,26 @@ defmodule Stix.PatternTest do
 
       assert values("[x:y = 'a' AND x:z = 'a' AND url:y = 'a']") ==
                [{"x", ["y"], "a", true}, {"x", ["z"], "a", true}, {"url", ["y"], "a", true}]
+    end
+
+    test "ISSUBSET comparisons are partial or whole as = comparisons are" do
+      net = "198.51.100.0/24"
+
+      assert values("[ipv4-addr:value ISSUBSET '#{net}'] AND [file:name = 'x']") ==
+               [{"ipv4-addr", ["value"], net, true}, {"file", ["name"], "x", true}]
+
+      assert values("[ipv4-addr:value ISSUBSET '#{net}' AND url:value = 'u']") ==
+               [{"ipv4-addr", ["value"], net, true}, {"url", ["value"], "u", true}]
+
+      assert values(
+               "[ipv4-addr:value ISSUBSET '#{net}'] AND [url:value = 'u'] OR [ipv4-addr:value ISSUBSET '#{net}']"
+             ) == [{"ipv4-addr", ["value"], net, false}, {"url", ["value"], "u", true}]
+
+      assert values("[ipv6-addr:value ISSUBSET '2001:db8::/32' OR ipv4-addr:value = '#{net}']") ==
+               [
+                 {"ipv6-addr", ["value"], "2001:db8::/32", false},
+                 {"ipv4-addr", ["value"], net, false}
+               ]
     end
 
     test "100,000 nested ANDs take linear time" do

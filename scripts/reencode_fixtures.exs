@@ -17,8 +17,9 @@ for name <- ["spec-examples.json", "spec-markings.json", "spec-observables.json"
   File.write!(Path.join(output, name), Stix.encode!(bundle))
 end
 
-# Patterns with parentheses at both levels, as feeds write them and as
-# `Stix.Pattern.encode/1` writes them, in indicators that `parse/1` reads.
+# Patterns with parentheses at both levels and with ISSUBSET, as feeds write
+# them and as `Stix.Pattern.encode/1` writes them, in indicators that `parse/1`
+# reads.
 ip = &{:compare, {"ipv4-addr", ["value"]}, :eq, &1}
 [a, b, c] = Enum.map(~w(198.51.100.1 198.51.100.2 198.51.100.3), ip)
 
@@ -26,15 +27,20 @@ patterns = [
   "[ipv4-addr:value = '8.8.8.8'] OR ([ipv4-addr:value = '8.8.8.8'] AND [file:name = 'a'])",
   "[(file:name = 'a' OR file:name = 'b') AND file:parent_directory_ref.path = 'c']",
   Stix.Pattern.encode({:and, {:or, {:observation, a}, {:observation, b}}, {:observation, c}}),
-  Stix.Pattern.encode({:observation, {:and, a, {:or, b, {:and, b, c}}}})
+  Stix.Pattern.encode({:observation, {:and, a, {:or, b, {:and, b, c}}}}),
+  Stix.Pattern.encode(
+    {:or, {:observation, {:compare, {"ipv4-addr", ["value"]}, :issubset, "198.51.100.0/24"}},
+     {:observation, {:compare, {"ipv6-addr", ["value"]}, :issubset, "2001:db8::/32"}}}
+  ),
+  "[ipv4-addr:value ISSUBSET '198.51.100.0/24' AND (ipv4-addr:value = '198.51.100.7')]"
 ]
 
 indicators =
   for pattern <- patterns do
     {:ok, _parsed} = Stix.Pattern.parse(pattern)
     Stix.V21.Indicator.new!(
-      name: "Grouped",
-      description: "A pattern with parentheses",
+      name: "Pattern",
+      description: "A pattern that Stix.Pattern.parse/1 reads",
       pattern: pattern,
       pattern_type: "stix",
       valid_from: "2016-01-01T00:00:00Z"

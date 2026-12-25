@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+### Changed
+
+- The operator of a comparison in a `Stix.Pattern` tree is `:eq` or `:issubset`. Code that matches
+  on `:eq` alone needs a case for `:issubset`.
+- `Stix.Pattern.values/1` also returns the `ISSUBSET` comparisons, as
+  `{"ipv4-addr", ["value"], "198.51.100.0/24", partial?}`, with the same rules for `partial?` as
+  for `=`. Patterns that gave no values before can give some now.
+
+### Added
+
+- `Stix.Pattern.parse/1` reads `ISSUBSET` on `ipv4-addr:value` and `ipv6-addr:value`, inside and
+  between the brackets, with `AND`, `OR` and parentheses, and `Stix.Pattern.encode/1` writes it.
+  The text is not checked as a network; one without a prefix stands for one address. `ISSUBSET`
+  on other properties, `NOT ISSUBSET` and `ISSUPERSET` stay `{:unsupported, :until_1_0}`, at the
+  same position as before.
+
+### Fixed
+
+- The `Stix.Pattern` docs said that building an indicator does not parse its pattern. It does,
+  when `pattern_type` is `"stix"`, as `Stix.V21.Indicator` says.
+
 ## [0.5.4] - 2026-12-23
 
 ### Changed
@@ -280,7 +303,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.5.4...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/nofeed/stix/compare/v0.5.4...v0.6.0
 [0.5.4]: https://github.com/nofeed/stix/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/nofeed/stix/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/nofeed/stix/compare/v0.5.1...v0.5.2

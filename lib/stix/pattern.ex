@@ -23,13 +23,23 @@ defmodule Stix.Pattern do
          {:observation, {:compare, {"url", ["value"]}, :eq, "b"}}},
         {:observation, {:compare, {"url", ["value"]}, :eq, "c"}}}}
 
+  It also reads `ISSUBSET` on `ipv4-addr:value` and `ipv6-addr:value`, which
+  compares an address with a network:
+
+      iex> Stix.Pattern.parse("[ipv4-addr:value ISSUBSET '198.51.100.0/24']")
+      {:ok, {:observation, {:compare, {"ipv4-addr", ["value"]}, :issubset, "198.51.100.0/24"}}}
+
+  The text is not checked as a network, as the text of `=` is not checked as an
+  address. One without a prefix, such as `'198.51.100.7'`, stands for one address.
+
   The rest of the language is planned for version 1.0 of this library. Until
   then it is an error with the reason `{:unsupported, :until_1_0}`, at the first
   such part. `:until_1_0` means "not supported before stix 1.0"; it does not name
   a keyword of the pattern language. It covers:
 
-    * operators other than `=`: `!=`, `<>`, `<`, `<=`, `>`, `>=`, `IN`, `LIKE`,
-      `MATCHES`, `ISSUBSET`, `ISSUPERSET`, `NOT` and `EXISTS`;
+    * operators other than `=` and `ISSUBSET`: `!=`, `<>`, `<`, `<=`, `>`, `>=`,
+      `IN`, `LIKE`, `MATCHES`, `ISSUPERSET`, `NOT` and `EXISTS`;
+    * `ISSUBSET` on any property but `ipv4-addr:value` and `ipv6-addr:value`;
     * constants other than text: numbers, `true`, `false`, and binary,
       hexadecimal and timestamp constants;
     * list indexes in paths, such as `[0]` and `[*]`;
@@ -46,17 +56,23 @@ defmodule Stix.Pattern do
 
   `encode/1` writes a pattern back as text.
 
-  Decoding and building an indicator do not parse its pattern.
+  Building an indicator whose `pattern_type` is `"stix"` parses its pattern: one
+  that is not valid is an error, and one that uses what is not supported yet is
+  accepted. Decoding does not parse it.
   """
 
   alias Stix.Error
 
   @type path :: [String.t(), ...]
+  @type operator :: :eq | :issubset
   @type comparison ::
-          {:compare, {object_type :: String.t(), path()}, :eq, String.t()}
+          {:compare, {object_type :: String.t(), path()}, operator(), String.t()}
           | {:and, comparison(), comparison()}
           | {:or, comparison(), comparison()}
   @type t :: {:observation, comparison()} | {:and, t(), t()} | {:or, t(), t()}
+
+  # The properties that `ISSUBSET` applies to: addresses and networks.
+  @networks [{"ipv4-addr", ["value"]}, {"ipv6-addr", ["value"]}]
 
   @keywords ~w(
     AND OR NOT FOLLOWEDBY LIKE MATCHES ISSUPERSET ISSUBSET EXISTS LAST IN START STOP SECONDS
@@ -106,14 +122,22 @@ defmodule Stix.Pattern do
   Parentheses group an `OR` inside an `AND`, and an operation on the right of the
   same operation, at both levels.
 
-  Raises `ArgumentError`, naming the part, for anything else.
+  Raises `ArgumentError`, naming the part, for anything else, such as
+  `:issubset` on a property other than `ipv4-addr:value` and `ipv6-addr:value`.
   """
   @spec encode(t()) :: String.t()
   def encode(pattern), do: pattern |> expression(:observation) |> IO.iodata_to_binary()
 
   @doc """
-  Returns the object type, path and value of every `=` comparison in a parsed
+  Returns the object type, path and value of every comparison in a parsed
   pattern, with `true` when the comparison is partial.
+
+  `ISSUBSET` gives the network in the same shape as `=` does: both name every
+  address in that network.
+
+      iex> {:ok, pattern} = Stix.Pattern.parse("[ipv4-addr:value ISSUBSET '198.51.100.0/24']")
+      iex> Stix.Pattern.values(pattern)
+      [{"ipv4-addr", ["value"], "198.51.100.0/24", false}]
 
   A comparison is partial when the pattern joins it to another one by `AND`, so
   that it may be harmless alone. `OR` leaves both sides whole:
@@ -169,7 +193,7 @@ defmodule Stix.Pattern do
 
   defp found({:observation, comparison}, state, acc), do: found(comparison, state, acc)
 
-  defp found({:compare, {type, path}, :eq, value}, state, acc) do
+  defp found({:compare, {type, path}, _operator, value}, state, acc) do
     partial? = state == :partial or (state == :file and not match?(["hashes" | _], path))
     [{type, path, value, partial?} | acc]
   end
@@ -183,7 +207,7 @@ defmodule Stix.Pattern do
   defp anded(operation, :comparisons), do: if(file?(operation), do: :file, else: :partial)
   defp anded(_operation, decided), do: decided
 
-  defp file?({:compare, {type, _path}, :eq, _value}), do: type == "file"
+  defp file?({:compare, {type, _path}, _operator, _value}), do: type == "file"
   defp file?({_tag, left, right}), do: file?(left) and file?(right)
 
   # The level says which of observations or comparisons the tree is joining.
@@ -197,7 +221,13 @@ defmodule Stix.Pattern do
     do: ["[", expression(comparison, :comparison), "]"]
 
   defp expression({:compare, {type, path}, operator, value}, :comparison),
-    do: [object_type!(type), ":", path!(path), operator!(operator), text!(value, "value")]
+    do: [
+      object_type!(type),
+      ":",
+      path!(path),
+      operator!(operator, {type, path}),
+      text!(value, "value")
+    ]
 
   defp expression(other, level), do: invalid!(Atom.to_string(level), other)
 
@@ -221,8 +251,9 @@ defmodule Stix.Pattern do
       else: invalid!("path", path)
   end
 
-  defp operator!(:eq), do: " = "
-  defp operator!(operator), do: invalid!("operator", operator)
+  defp operator!(:eq, _target), do: " = "
+  defp operator!(:issubset, target) when target in @networks, do: " ISSUBSET "
+  defp operator!(operator, _target), do: invalid!("operator", operator)
 
   # Names that the parser reads as words are written bare, the others quoted.
   defp property(name) do
@@ -292,9 +323,9 @@ defmodule Stix.Pattern do
     with {:ok, {_, type}, rest} <- object_type(text),
          {:ok, _colon, rest} <- expect(rest, &(&1 == ":"), []),
          {:ok, path, rest} <- path(rest),
-         {:ok, _equals, rest} <- operator(rest),
+         {:ok, operator, rest} <- operator(rest, {type, path}),
          {:ok, {:text, value}, rest} <- value(rest),
-         do: {:ok, {:compare, {type, path}, :eq, value}, rest}
+         do: {:ok, {:compare, {type, path}, operator, value}, rest}
   end
 
   # Types can have hyphens, while property names with them need quotes.
@@ -327,11 +358,23 @@ defmodule Stix.Pattern do
   defp property?({:text, _text}), do: true
   defp property?(_token), do: false
 
-  defp operator(text) do
+  defp operator(text, target) do
+    equal = %{"=" => :eq, "==" => :eq}
+
+    operators =
+      if target in @networks, do: Map.put(equal, {:word, "ISSUBSET"}, :issubset), else: equal
+
     words = ~w(NOT IN LIKE MATCHES ISSUBSET ISSUPERSET)
     # A list index would also go here.
     others = ["[", "!=", "<>", "<", "<=", ">", ">="]
-    expect(text, &(&1 in ["=", "=="]), others ++ for(word <- words, do: {:word, word}))
+
+    with {:ok, token, rest} <-
+           expect(
+             text,
+             &is_map_key(operators, &1),
+             others ++ for(word <- words, do: {:word, word})
+           ),
+         do: {:ok, operators[token], rest}
   end
 
   defp value(text),
