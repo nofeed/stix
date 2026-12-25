@@ -50,19 +50,7 @@ defmodule Stix.V21.Property do
   def cast({:struct, module}, value), do: module.decode(value)
   def cast({:open_vocab, _name}, value), do: cast(:string, value)
 
-  def cast({:list, _type}, []), do: Error.new(:empty)
-
-  def cast({:list, type}, [_ | _] = values) do
-    if List.improper?(values) do
-      Error.new({:expected, :list})
-    else
-      values
-      |> Enum.with_index(fn value, index -> {index, value} end)
-      |> collect(&cast(type, &1))
-    end
-  end
-
-  def cast({:list, _type}, _value), do: Error.new({:expected, :list})
+  def cast({:list, type}, values), do: list(values, &cast(type, &1))
 
   def cast({:any, types} = type, value) do
     if Enum.any?(types, &match?({:ok, _}, cast(&1, value))),
@@ -146,6 +134,23 @@ defmodule Stix.V21.Property do
       {:error, error} -> Error.at(error, key)
     end
   end
+
+  # Validates a list, applying `fun` to each value.
+  @spec list(term(), (term() -> {:ok, term()} | {:error, Error.t()})) ::
+          {:ok, [term()]} | {:error, Error.t()}
+  def list([], _fun), do: Error.new(:empty)
+
+  def list([_ | _] = values, fun) do
+    if List.improper?(values) do
+      Error.new({:expected, :list})
+    else
+      values
+      |> Enum.with_index(fn value, index -> {index, value} end)
+      |> collect(fun)
+    end
+  end
+
+  def list(_value, _fun), do: Error.new({:expected, :list})
 
   # False for structs, whose keys are atoms.
   @spec string_keys?(term()) :: boolean()
