@@ -17,8 +17,9 @@ jobs:
       - uses: cachix/cachix-action@v18
         with:
           name: devenv
+      # The nixpkgs of devenv.lock: devenv from the newest nixpkgs does not build.
       - name: Install devenv
-        run: nix profile add nixpkgs#devenv
+        run: nix profile add github:NixOS/nixpkgs/5845f98838c97f955775009bea141c8e442b692c#devenv
       - uses: actions/cache@v6
         with:
           path: |
