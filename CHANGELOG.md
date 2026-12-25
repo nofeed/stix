@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-25
+
+### Changed
+
+- When a strict decode finds an error both in a bundle's own properties and in one of its objects,
+  it returns the one in the bundle's own properties, as the partial mode already did.
+- Decoding a `Stix.V21.Bundle` struct again in strict mode applies the option `types` to the JSON
+  maps among its objects, as the partial mode already did. Before, they became
+  `Stix.V21.Unsupported`.
+
+### Fixed
+
+- Decoding a bundle validated each object of a custom type twice. It now validates it once.
+
 ## [0.6.0] - 2026-12-25
 
 ### Changed
@@ -303,7 +317,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/nofeed/stix/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/nofeed/stix/compare/v0.5.4...v0.6.0
 [0.5.4]: https://github.com/nofeed/stix/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/nofeed/stix/compare/v0.5.2...v0.5.3
