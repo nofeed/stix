@@ -52,6 +52,38 @@ defmodule Stix.V21.CustomObjectTest do
     refute_received :validated
   end
 
+  test "an object in a bundle is validated once" do
+    assert {:ok, %{objects: [%CountedFavorite{}]}} =
+             Bundle.decode(bundle([@favorite]), types: [CountedFavorite])
+
+    assert_received :validated
+    refute_received :validated
+
+    assert {:ok, %{objects: [%CountedFavorite{}]}, []} =
+             Bundle.decode(bundle([@favorite]), types: [CountedFavorite], mode: :partial)
+
+    assert_received :validated
+    refute_received :validated
+  end
+
+  test "a map in a bundle struct decoded again uses the option types in both modes" do
+    bundle = %{Bundle.new!([]) | objects: [@favorite]}
+
+    assert {:ok, %Bundle{objects: [%Favorite{}]}} = Bundle.decode(bundle, types: [Favorite])
+
+    assert {:ok, %Bundle{objects: [%Favorite{}]}, []} =
+             Bundle.decode(bundle, types: [Favorite], mode: :partial)
+  end
+
+  test "a bundle's own properties are checked before its objects in both modes" do
+    json = Map.put(bundle([Map.delete(@favorite, "name")]), "Bad-Name", 1)
+
+    for mode <- [:strict, :partial] do
+      assert {:error, %{reason: {:expected, :property_name}, path: ["Bad-Name"]}} =
+               Bundle.decode(json, types: [Favorite], mode: mode)
+    end
+  end
+
   test "are validated like the types that STIX defines" do
     json = Map.delete(@favorite, "name")
 

@@ -9,6 +9,7 @@ defmodule Stix.V21.Bundle do
   """
 
   alias Stix.Error
+  alias Stix.V21
   alias Stix.V21.{CustomObject, ExtensionDefinition, Property, Schema}
 
   use Schema,
@@ -39,24 +40,29 @@ defmodule Stix.V21.Bundle do
   def decode(value), do: decode(value, [])
 
   defp decode_checked(value, given, by_type) do
-    with {:ok, value} <- decode_custom(value, by_type),
-         {:ok, bundle} <- Schema.decode(__MODULE__, value),
-         do: check_extensions(bundle, given)
+    with {:ok, bundle} <- decode_bundle(value, by_type), do: check_extensions(bundle, given)
   end
 
-  # Objects of custom types are decoded first, because decoding the bundle only
-  # knows the types that STIX defines.
-  defp decode_custom(%{"objects" => [_ | _] = objects} = map, by_type)
-       when map_size(by_type) > 0 and is_integer(length(objects)) do
-    indexed = Enum.with_index(objects, &{&2, &1})
-
-    case Property.collect(indexed, &CustomObject.decode_custom(&1, by_type, fn o -> {:ok, o} end)) do
-      {:ok, objects} -> {:ok, %{map | "objects" => objects}}
-      {:error, error} -> Error.at(error, "objects")
-    end
+  # The objects are decoded apart from the rest, because the schema of `objects`
+  # only knows the types that STIX defines.
+  defp decode_bundle(%__MODULE__{} = bundle, by_type) do
+    with {:ok, map} <- Schema.checked_map(bundle), do: decode_bundle(map, by_type)
   end
 
-  defp decode_custom(value, _by_type), do: {:ok, value}
+  defp decode_bundle(%{"objects" => objects} = map, by_type) do
+    decode_object = &CustomObject.decode_custom(&1, by_type, fn o -> V21.decode_object(o) end)
+
+    with {:ok, bundle} <- Schema.decode(__MODULE__, Map.delete(map, "objects")),
+         {:ok, objects} <- objects |> Property.list(decode_object) |> at_objects(),
+         bundle = %{bundle | objects: objects},
+         :ok <- validate(bundle),
+         do: {:ok, bundle}
+  end
+
+  defp decode_bundle(value, _by_type), do: Schema.decode(__MODULE__, value)
+
+  defp at_objects({:error, error}), do: Error.at(error, "objects")
+  defp at_objects(result), do: result
 
   @doc """
   Decodes a bundle, with these options.
@@ -163,10 +169,9 @@ defmodule Stix.V21.Bundle do
   defp check_usage(%__MODULE__{objects: objects} = bundle, definitions) do
     indexed = Enum.with_index(objects || [], &{&2, &1})
 
-    case Property.collect(indexed, &check_usage(&1, definitions)) do
-      {:ok, _objects} -> {:ok, bundle}
-      {:error, error} -> Error.at(error, "objects")
-    end
+    with {:ok, _objects} <-
+           indexed |> Property.collect(&check_usage(&1, definitions)) |> at_objects(),
+         do: {:ok, bundle}
   end
 
   defp check_usage(object, definitions) do
@@ -184,7 +189,7 @@ defmodule Stix.V21.Bundle do
       # Without the bundle's custom properties, which are already checked.
       alone = %{"type" => "bundle", "id" => bundle.id}
 
-      results = Enum.map(objects, &decode_one(Map.put(alone, "objects", [&1]), by_type))
+      results = Enum.map(objects, &decode_bundle(Map.put(alone, "objects", [&1]), by_type))
 
       # The definitions among the valid objects apply to all of them.
       decoded = for {:ok, %{objects: [object]}} <- results, do: object
@@ -205,10 +210,6 @@ defmodule Stix.V21.Bundle do
 
   defp decode_partial(value, given, by_type),
     do: with({:ok, bundle} <- decode_checked(value, given, by_type), do: {:ok, bundle, []})
-
-  defp decode_one(bundle, by_type) do
-    with {:ok, bundle} <- decode_custom(bundle, by_type), do: Schema.decode(__MODULE__, bundle)
-  end
 
   @impl true
   def validate(%__MODULE__{objects: objects}) do
