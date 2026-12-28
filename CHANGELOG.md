@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-28
+
+### Changed
+
+- In `Stix.Pattern.parse/1`, a number, boolean, binary, hexadecimal or timestamp constant after
+  `ISSUBSET` is now an invalid pattern instead of an unsupported one, as the STIX grammar allows
+  only text there. Building an indicator with such a pattern now fails.
+
 ## [0.6.1] - 2026-12-26
 
 ### Changed
@@ -317,7 +325,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/nofeed/stix/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/nofeed/stix/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/nofeed/stix/compare/v0.5.4...v0.6.0
 [0.5.4]: https://github.com/nofeed/stix/compare/v0.5.3...v0.5.4

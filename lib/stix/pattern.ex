@@ -31,6 +31,8 @@ defmodule Stix.Pattern do
 
   The text is not checked as a network, as the text of `=` is not checked as an
   address. One without a prefix, such as `'198.51.100.7'`, stands for one address.
+  What follows `ISSUBSET` must be quoted text: any other constant is an invalid
+  pattern.
 
   The rest of the language is planned for version 1.0 of this library. Until
   then it is an error with the reason `{:unsupported, :until_1_0}`, at the first
@@ -40,7 +42,7 @@ defmodule Stix.Pattern do
     * operators other than `=` and `ISSUBSET`: `!=`, `<>`, `<`, `<=`, `>`, `>=`,
       `IN`, `LIKE`, `MATCHES`, `ISSUPERSET`, `NOT` and `EXISTS`;
     * `ISSUBSET` on any property but `ipv4-addr:value` and `ipv6-addr:value`;
-    * constants other than text: numbers, `true`, `false`, and binary,
+    * constants other than text after `=`: numbers, `true`, `false`, and binary,
       hexadecimal and timestamp constants;
     * list indexes in paths, such as `[0]` and `[*]`;
     * `FOLLOWEDBY`, and the qualifiers `WITHIN`, `REPEATS` and `START`/`STOP`,
@@ -324,7 +326,7 @@ defmodule Stix.Pattern do
          {:ok, _colon, rest} <- expect(rest, &(&1 == ":"), []),
          {:ok, path, rest} <- path(rest),
          {:ok, operator, rest} <- operator(rest, {type, path}),
-         {:ok, {:text, value}, rest} <- value(rest),
+         {:ok, {:text, value}, rest} <- value(rest, operator),
          do: {:ok, {:compare, {type, path}, operator, value}, rest}
   end
 
@@ -377,8 +379,11 @@ defmodule Stix.Pattern do
          do: {:ok, operators[token], rest}
   end
 
-  defp value(text),
-    do: expect(text, &match?({:text, _}, &1), [:constant, {:word, "true"}, {:word, "false"}])
+  # The grammar allows other constants after `=`, but only text after `ISSUBSET`.
+  defp value(text, operator) do
+    unsupported = if operator == :eq, do: [:constant, {:word, "true"}, {:word, "false"}], else: []
+    expect(text, &match?({:text, _}, &1), unsupported)
+  end
 
   defp expect(text, expected?, unsupported) do
     {token, at, rest} = token(text)

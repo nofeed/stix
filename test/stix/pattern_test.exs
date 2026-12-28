@@ -162,6 +162,24 @@ defmodule Stix.PatternTest do
     end
   end
 
+  test "only text can follow ISSUBSET" do
+    constants = ["10", "-1", ".5", "true", "false", "h'0a'", "b'AA=='", "t'2020-01-01T00:00:00Z'"]
+
+    for constant <- constants,
+        type <- ["ipv4-addr", "ipv6-addr"],
+        marked <- [
+          "[#{type}:value ISSUBSET |#{constant}]",
+          "[(#{type}:value ISSUBSET |#{constant})]",
+          "[ipv4-addr:value = '1.2.3.4' AND #{type}:value ISSUBSET |#{constant}]",
+          "[#{@a}] OR ([#{type}:value ISSUBSET |#{constant}])"
+        ] do
+      assert_position(marked, :invalid_pattern)
+    end
+
+    assert_position("[ipv4-addr:value ISSUBSET |('1.2.3.4')]", :invalid_pattern)
+    assert_position("[ipv4-addr:value = |10]", {:unsupported, :until_1_0})
+  end
+
   test "an indicator with any pattern builds and decodes, whether parse/1 supports it or not" do
     for {pattern, parsed?} <- [
           {"[ipv4-addr:value ISSUBSET '198.51.100.0/24']", true},

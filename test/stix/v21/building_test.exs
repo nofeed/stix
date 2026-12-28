@@ -85,6 +85,11 @@ defmodule Stix.V21.BuildingTest do
                indicator("[file:name 'a']")
     end
 
+    test "refuses a constant other than text after ISSUBSET" do
+      assert {:error, %Error{reason: :invalid_pattern, path: ["pattern"], position: 26}} =
+               indicator("[ipv4-addr:value ISSUBSET 10]")
+    end
+
     test "may use what parsing does not support yet, or another language" do
       assert {:ok, _indicator} = indicator("[file:size > 10]")
       assert {:ok, _indicator} = indicator("not a stix pattern", "yara")
