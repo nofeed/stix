@@ -191,6 +191,10 @@ defmodule Stix do
   @spec latest_version([object()]) :: {:ok, object()} | {:error, Error.t()}
   defdelegate latest_version(versions), to: V21.Versions
 
+  @doc "Like `latest_version/1`, but raises `Stix.Error`."
+  @spec latest_version!([object()]) :: object()
+  def latest_version!(versions), do: versions |> latest_version() |> Error.unwrap!()
+
   @doc """
   Returns the current version of each object in a list, ordered by `id`,
   assuming that every version comes from the object's producer. Versions from

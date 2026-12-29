@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `Stix.latest_version!/1` is like `Stix.latest_version/1`, but raises `Stix.Error`.
+
+### Changed
+
+- The docs of `Stix.V21.Observable.values/1` say that a defanged file still gives its hashes.
+
 ## [0.6.2] - 2026-12-28
 
 ### Changed
@@ -60,6 +68,8 @@ All notable changes to this project are documented here. The format is based on
   `name` or `size`, are partial. A hash identifies the file by itself, and a name or size does
   not. So `[file:hashes.MD5 = '…' AND file:name = 'invoice.pdf']` gives the MD5 whole and the name
   partial. Before, both were whole.
+- `Stix.V21.Observable` was an internal module, used with `use`. It is now public, with `values/1`
+  and `new/3`, and the old code is behind `use Stix.V21.ObservableSchema`, also internal.
 
 ### Added
 
