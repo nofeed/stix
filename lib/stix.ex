@@ -261,7 +261,9 @@ defmodule Stix do
 
     * `:conflicting_content` at `modified`, if versions with the same
       `modified` differ; at `id`, if objects without versions with the same
-      `id` differ.
+      `id` differ. Cyber-observables with the same `id` and different content
+      are only listed here: they are not an error in the functions above, which
+      keep the one that `latest_version/1` chooses.
 
       iex> identity = Stix.V21.Identity.new!(name: "ACME")
       iex> revoked = Stix.revoke!(identity)

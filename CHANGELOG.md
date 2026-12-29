@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format is based on
 ### Changed
 
 - The docs of `Stix.V21.Observable.values/1` say that a defanged file still gives its hashes.
+- The docs of `Stix.version_conflicts/1` say that cyber-observables with the same `id` and different
+  content are listed there, and are not an error in the other version functions.
 
 ## [0.6.2] - 2026-12-28
 
