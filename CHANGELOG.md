@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-29
+
 ### Added
 
 - `Stix.latest_version!/1` is like `Stix.latest_version/1`, but raises `Stix.Error`.
@@ -337,7 +339,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/nofeed/stix/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/nofeed/stix/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/nofeed/stix/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/nofeed/stix/compare/v0.5.4...v0.6.0
