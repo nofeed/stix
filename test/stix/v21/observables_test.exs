@@ -174,6 +174,24 @@ defmodule Stix.V21.ObservablesTest do
         end
       end
 
+      property "changing properties that do not contribute to the identifier keeps it" do
+        contributing =
+          if unquote(type) == "file",
+            do: [:hashes, :name, :extensions, :parent_directory_ref],
+            else: [:value]
+
+        # The value of a defanged object may not be valid in one that is not.
+        check all json <- Generators.json_object(unquote(module)),
+                  json["defanged"] != true,
+                  other <- Generators.json_object(unquote(module)) do
+          attributes = %{attributes(V21.decode!(json)) | custom: %{}}
+          others = other |> V21.decode!() |> attributes() |> Map.drop([:custom | contributing])
+
+          assert unquote(module).new!(Map.merge(attributes, others)).id ==
+                   unquote(module).new!(attributes).id
+        end
+      end
+
       property "each value is whole in its own pattern, and builds an object back" do
         check all json <- Generators.json_object(unquote(module)) do
           {:ok, object} = unquote(module).new(%{attributes(V21.decode!(json)) | custom: %{}})
@@ -220,6 +238,12 @@ defmodule Stix.V21.ObservablesTest do
         assert Observable.values(object) == []
         assert [_value] = Observable.values(%{object | defanged: false})
       end
+    end
+
+    test "values/1 gives the hashes of a defanged file" do
+      md5 = String.duplicate("a", 32)
+      file = V21.File.new!(hashes: %{"MD5" => md5}, defanged: true)
+      assert Observable.values(file) == [{"file", ["hashes", "MD5"], md5}]
     end
 
     test "values/1 lists the preferred hashes first, then the others in sorted order" do

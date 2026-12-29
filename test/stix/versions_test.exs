@@ -96,6 +96,14 @@ defmodule Stix.VersionsTest do
                Stix.latest_version([a, b])
     end
 
+    test "is returned or raised by latest_version!/1" do
+      identity = Identity.new!(name: "a")
+      assert Stix.latest_version!([identity]) == identity
+
+      assert %Error{reason: :empty, path: []} =
+               assert_raise(Error, fn -> Stix.latest_version!([]) end)
+    end
+
     test "is an error if another creator revoked a version" do
       {original, renamed} = versions_by(@creator)
       forged = %{original | created_by_ref: @other_creator, revoked: true}

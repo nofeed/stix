@@ -43,7 +43,8 @@ defmodule Stix.V21.Observable do
       []
 
   A file gives each of its hashes: MD5, SHA-1, SHA-256 and SHA-512 first, in
-  that order, then the other names in sorted order. Its name is not a value:
+  that order, then the other names in sorted order. A defanged file gives them
+  too, because a hash cannot be defanged. Its name is not a value:
 
       iex> file =
       ...>   Stix.V21.File.new!(

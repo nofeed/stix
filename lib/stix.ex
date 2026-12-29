@@ -191,6 +191,10 @@ defmodule Stix do
   @spec latest_version([object()]) :: {:ok, object()} | {:error, Error.t()}
   defdelegate latest_version(versions), to: V21.Versions
 
+  @doc "Like `latest_version/1`, but raises `Stix.Error`."
+  @spec latest_version!([object()]) :: object()
+  def latest_version!(versions), do: versions |> latest_version() |> Error.unwrap!()
+
   @doc """
   Returns the current version of each object in a list, ordered by `id`,
   assuming that every version comes from the object's producer. Versions from
@@ -257,7 +261,9 @@ defmodule Stix do
 
     * `:conflicting_content` at `modified`, if versions with the same
       `modified` differ; at `id`, if objects without versions with the same
-      `id` differ.
+      `id` differ. Cyber-observables with the same `id` and different content
+      are only listed here: they are not an error in the functions above, which
+      keep the one that `latest_version/1` chooses.
 
       iex> identity = Stix.V21.Identity.new!(name: "ACME")
       iex> revoked = Stix.revoke!(identity)

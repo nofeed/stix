@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-29
+
+### Added
+
+- `Stix.latest_version!/1` is like `Stix.latest_version/1`, but raises `Stix.Error`.
+
+### Changed
+
+- The docs of `Stix.V21.Observable.values/1` say that a defanged file still gives its hashes.
+- The docs of `Stix.version_conflicts/1` say that cyber-observables with the same `id` and different
+  content are listed there, and are not an error in the other version functions.
+
 ## [0.6.2] - 2026-12-28
 
 ### Changed
@@ -60,6 +72,8 @@ All notable changes to this project are documented here. The format is based on
   `name` or `size`, are partial. A hash identifies the file by itself, and a name or size does
   not. So `[file:hashes.MD5 = '…' AND file:name = 'invoice.pdf']` gives the MD5 whole and the name
   partial. Before, both were whole.
+- `Stix.V21.Observable` was an internal module, used with `use`. It is now public, with `values/1`
+  and `new/3`, and the old code is behind `use Stix.V21.ObservableSchema`, also internal.
 
 ### Added
 
@@ -325,7 +339,8 @@ Building with a malformed custom property name reports it at `["custom", name]` 
 - Custom properties are preserved.
 - Suggested values of the open vocabularies, and a list of an object's other terms.
 
-[Unreleased]: https://github.com/nofeed/stix/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/nofeed/stix/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/nofeed/stix/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/nofeed/stix/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/nofeed/stix/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/nofeed/stix/compare/v0.5.4...v0.6.0
